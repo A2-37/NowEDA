@@ -36,11 +36,10 @@ def sandbox_workers(page):
     return [worker for worker in page.workers if worker.url.endswith("/sandbox-worker.js")]
 
 
-def test_starts_idle_with_the_readme_example(opened_demo):
+def test_starts_idle_with_the_docs_quickstart_example(opened_demo):
     page = opened_demo
-    readme = (REPOSITORY / "README.md").read_text(encoding="utf-8")
-    stats_section = readme.split("### 1. `stats_eda()`", 1)[1]
-    starter = stats_section.split("```python\n", 1)[1].split("```", 1)[0]
+    quickstart = (REPOSITORY / "docs/quickstart.md").read_text(encoding="utf-8")
+    starter = quickstart.split("```python\n", 1)[1].split("```", 1)[0]
     expect(page.get_by_label("Example Python code")).to_have_value(starter.strip())
     expect(page.get_by_role("status")).to_contain_text("The first run loads Python and pandas")
     expect(page.locator("#sandbox-output")).to_have_text("Select Run example to see the report.")
