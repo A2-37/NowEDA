@@ -101,6 +101,10 @@ complete result schema and guidance on reading the plots and diagnostic fits.
 
 #### `df.ml_eda()`
 
+Convert mixed class labels to one consistent type before requesting a
+classification chart or plan. Unused categories are ignored. Predictors
+must vary on rows with an observed target.
+
 With no objective, NowEDA suggests targets for review and summarizes
 unsupervised options. Choose `target` explicitly for supervised guidance.
 If you leave `problem_type` unset with a target, NowEDA infers classification

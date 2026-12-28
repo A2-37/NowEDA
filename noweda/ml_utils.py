@@ -188,7 +188,7 @@ def rare_category_detection(col, threshold=0.01, role="unknown"):
 
     col_clean = col.dropna()
     value_counts = col_clean.value_counts(normalize=True)
-    rare = value_counts[value_counts < threshold]
+    rare = value_counts[(value_counts > 0) & (value_counts < threshold)]
 
     return rare.to_dict() if len(rare) > 0 else {}
 
