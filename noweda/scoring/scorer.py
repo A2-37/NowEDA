@@ -1,3 +1,5 @@
+from noweda.dtypes import indicator_stats
+
 class Scorer:
     """
     Compute data quality and risk scores from plugin results.
@@ -92,7 +94,7 @@ class Scorer:
     def _penalise_skew(self, stats, scores):
         heavy_skew_cols = [
             col for col, s in stats.items()
-            if s.get("skewness") is not None and abs(s["skewness"]) > 2
+            if not indicator_stats(s) and s.get("skewness") is not None and abs(s["skewness"]) > 2
         ]
         scores["model_readiness"] -= len(heavy_skew_cols) * 5
 

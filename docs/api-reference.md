@@ -57,6 +57,10 @@ with closing(read_chunked_eda("customers.csv", concat=False)) as chunks:
 
 ## DataFrame methods
 
+Top-value frequencies in the overview and column profile use nonmissing
+values. Missing and outlier percentages use all rows. An empty table shows
+`N/A` when there is no denominator.
+
 Import NowEDA once to make these methods available on pandas DataFrames
 from any source, including frames already loaded in that session. If a method
 name is already registered, NowEDA preserves it and warns at import. Access
