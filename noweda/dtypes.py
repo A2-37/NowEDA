@@ -3,6 +3,16 @@ import pandas as pd
 from pandas.api.types import is_object_dtype, is_string_dtype
 
 
+def numeric_for_reductions(series):
+    """Use a single ordinary numeric column for unsupported pandas reductions."""
+    if isinstance(series.dtype, pd.SparseDtype):
+        return series.sparse.to_dense()
+    if isinstance(series.dtype, getattr(pd, "ArrowDtype", ())):
+        return pd.Series(series.to_numpy(dtype=float, na_value=float("nan")),
+                         name=series.name, index=series.index)
+    return series
+
+
 def is_textual(series):
     """Include object, extension strings, and categorical values."""
     dtype = series.dtype

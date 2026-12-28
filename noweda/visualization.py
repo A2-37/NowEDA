@@ -13,6 +13,8 @@ import re
 from itertools import combinations
 from typing import Any, Iterable, Optional
 
+from noweda.dtypes import numeric_for_reductions
+
 import numpy as np
 import pandas as pd
 
@@ -375,8 +377,8 @@ def build_visual_diagnostics(
         else:
             target_summary.update({
                 "mean": float(target_observed.mean()),
-                "median": float(target_observed.median()),
-                "skewness": float(target_observed.skew()) if len(target_observed.dropna()) >= 3 else None,
+                "median": float(numeric_for_reductions(target_observed).median()),
+                "skewness": float(numeric_for_reductions(target_observed).skew()) if len(target_observed.dropna()) >= 3 else None,
             })
 
         if associations:
@@ -457,7 +459,7 @@ def build_visual_diagnostics(
         values = pd.to_numeric(df[column], errors="coerce")
         values = values.replace([np.inf, -np.inf], np.nan).dropna()
         if len(values) >= 2:
-            numeric_scales[column] = float(values.std())
+            numeric_scales[column] = float(numeric_for_reductions(values).std())
     finite_scales = [value for value in numeric_scales.values() if value > 0 and np.isfinite(value)]
     if len(finite_scales) >= 2 and max(finite_scales) / min(finite_scales) >= 100:
         observations.append(
@@ -805,7 +807,7 @@ def _svm_diagnostic(plt, split, target, features, tools):
 def _clustering_diagnostic(plt, df, diagnostics, tools):
     candidates = [
         column for column in diagnostics.get("numeric_features", [])
-        if df[column].nunique(dropna=True) >= 10
+        if not isinstance(df[column].dtype, pd.SparseDtype) and df[column].nunique(dropna=True) >= 10
         and not any(token in _label(column).lower() for token in ("fraud", "churn", "status"))
     ]
     if len(candidates) < 2:
@@ -946,7 +948,7 @@ def _render_panels(df, report, target, max_plots, problem_type, matplotlib, plt)
             title = "Target class distribution"
         else:
             ax.hist(observed, bins=30, color="#4C72B0", alpha=0.8, edgecolor="white")
-            ax.axvline(observed.median(), color="#DD8452", linewidth=2, label="median")
+            ax.axvline(numeric_for_reductions(observed).median(), color="#DD8452", linewidth=2, label="median")
             ax.set_xlabel(_label(target))
             ax.set_ylabel("Rows")
             ax.set_title("Regression Target Distribution: {}".format(_label(target)))

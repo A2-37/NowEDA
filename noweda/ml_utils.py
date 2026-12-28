@@ -1,5 +1,7 @@
 """ML-specific utilities for feature analysis and preprocessing recommendations."""
 
+from noweda.dtypes import numeric_for_reductions
+
 import numpy as np
 import pandas as pd
 
@@ -16,6 +18,7 @@ def calculate_vif(df, numeric_cols=None):
     if numeric_cols is None:
         numeric_cols = df.select_dtypes(include=['number']).columns.tolist()
 
+    numeric_cols = [c for c in numeric_cols if not isinstance(df[c].dtype, pd.SparseDtype)]
     if len(numeric_cols) < 2:
         return {}
 
@@ -113,7 +116,7 @@ def get_scaling_recommendation(col):
     range_val = max_val - min_val
 
     # If range is very large or mean >> median, likely needs scaling
-    skew = col_clean.skew()
+    skew = numeric_for_reductions(col_clean).skew()
     if range_val > 100 or (pd.notna(skew) and abs(skew) > 1):
         return "scale (StandardScaler or MinMaxScaler)"
 
@@ -129,7 +132,7 @@ def get_transformation_suggestion(col):
     if len(col_clean) < 3:
         return None
 
-    skewness = col_clean.skew()
+    skewness = numeric_for_reductions(col_clean).skew()
 
     # Only suggest if right-skewed (positive) and all positive values
     if pd.notna(skewness) and skewness > 1 and col_clean.min() > 0:
@@ -224,7 +227,7 @@ def assess_column_quality(col, role="unknown"):
 
     # Check for skewness in numeric
     if col.dtype.kind in ('i', 'u', 'f') and len(col_clean) > 2:
-        skewness = col_clean.skew()
+        skewness = numeric_for_reductions(col_clean).skew()
         if pd.notna(skewness) and abs(skewness) > 2:
             issues.append(f"Highly skewed ({skewness:.2f})")
         elif pd.notna(skewness) and abs(skewness) > 1:

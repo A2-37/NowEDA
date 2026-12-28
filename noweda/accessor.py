@@ -571,6 +571,8 @@ class NowEDAAccessor:
                 duplicate_summary += f" and {len(constants) - 3} more"
         print(f"  Duplicates      : {duplicate_summary}")
 
+        if any(isinstance(dtype, pd.SparseDtype) for dtype in df.dtypes):
+            print("  Sparse columns are omitted from correlation and VIF to limit memory use.")
         strong_pairs = list(_strong_correlation_pairs(results.get("correlation", {}), schema, df))
         if strong_pairs:
             strong_pairs.sort(key=lambda item: -abs(item[2]))

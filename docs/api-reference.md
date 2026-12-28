@@ -221,6 +221,12 @@ the displayed dimensions describe the data analyzed for each input.
 Use the pandas DataFrame returned by `data.head()` to run a table method on
 a preview.
 
+## Sparse and Arrow columns
+
+Numeric statistics may use a temporary array for one column. Sparse columns
+are omitted from the report correlation matrix and VIF calculation to avoid
+expanding the whole dataset in memory.
+
 ## Report exports
 
 Both functions accept a report dictionary and an output path. They write
