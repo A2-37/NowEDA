@@ -40,8 +40,34 @@ def repository_labels(repository):
     return {name.casefold() for name in names.splitlines()}
 
 
-def add_issue_labels(repository, issue):
-    labels = issue_labels(issue)
+def list_repo_items(repository, resource):
+    pages = json.loads(subprocess.check_output(
+        ["gh", "api", "--paginate", "--slurp", f"repos/{repository}/{resource}?per_page=100"],
+        text=True,
+    ))
+    return [item for page in pages for item in page]
+
+
+def manually_removed_labels(events):
+    removed = set()
+    for event in events:
+        if event.get("event") != "unlabeled":
+            continue
+        actor = event.get("actor") or {}
+        if actor.get("type") == "Bot" or actor.get("login", "").casefold().endswith("[bot]"):
+            continue
+        name = (event.get("label") or {}).get("name")
+        if name:
+            removed.add(name.casefold())
+    return removed
+
+
+def add_labels(repository, number, labels):
+    if not labels:
+        return
+    history = list_repo_items(repository, f"issues/{number}/events")
+    removed = manually_removed_labels(history)
+    labels = [label for label in labels if label.casefold() not in removed]
     if not labels:
         return
 
@@ -57,13 +83,18 @@ def add_issue_labels(repository, issue):
             if created.returncode and label not in repository_labels(repository):
                 raise RuntimeError(f"Could not create label {label!r}: {created.stderr.strip()}")
 
-    number = int(issue["number"])
     subprocess.run(
         ["gh", "api", "--method", "POST", f"repos/{repository}/issues/{number}/labels", "--input", "-", "--silent"],
         input=json.dumps({"labels": labels}),
         text=True,
         check=True,
     )
+
+
+def add_issue_labels(repository, issue):
+    labels = issue_labels(issue)
+    if labels:
+        add_labels(repository, int(issue["number"]), labels)
 
 
 def main():

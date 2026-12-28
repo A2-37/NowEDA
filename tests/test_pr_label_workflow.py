@@ -1,17 +1,15 @@
-"""Exercise the pull request discovery step for the scheduled label sweep."""
+"""Check that the PR sweep uses trusted code and honors per-item overrides."""
 
-import os
+import json
 from pathlib import Path
-import shutil
-import subprocess
-import textwrap
 
-import pytest
+from scripts import label_issue, label_pull_requests
 
 
 WORKFLOW = (Path(__file__).resolve().parents[1] / ".github/workflows/label-contributions.yml").read_text(
     encoding="utf-8"
 )
+REPO = "NowDataLab/NowEDA"
 
 
 def test_pr_labeler_runs_only_on_main_from_a_trusted_trigger():
@@ -22,33 +20,73 @@ def test_pr_labeler_runs_only_on_main_from_a_trusted_trigger():
     pr_job = WORKFLOW.split("\n  pull-requests:\n", 1)[1]
     assert "github.ref == 'refs/heads/main'" in pr_job
     assert "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'" in pr_job
-    assert "if: steps.open-prs.outputs.numbers != ''" in pr_job
-    assert "pr-number: ${{ steps.open-prs.outputs.numbers }}" in pr_job
-    assert "sync-labels: false" in pr_job
-    assert "actions/checkout" not in pr_job
+    assert "persist-credentials: false" in pr_job
+    assert "run: python -m scripts.label_pull_requests" in pr_job
 
 
-@pytest.mark.skipif(not shutil.which("bash"), reason="The label workflow runs on Linux.")
-@pytest.mark.parametrize("numbers,api_status", [("", 0), ("53", 0), ("53\n63\n200", 0), ("53", 1)])
-def test_open_pull_request_discovery(tmp_path, numbers, api_status):
-    selector = WORKFLOW.split("        id: open-prs\n", 1)[1]
-    script = textwrap.dedent(selector.split("        run: |\n", 1)[1].split("      #", 1)[0])
-    gh = tmp_path / "gh"
-    gh.write_text(
-        '#!/usr/bin/env bash\n'
-        '[[ "$1 $2 $3 $4 $5" == "api --paginate repos/NowDataLab/NowEDA/pulls?state=open&per_page=100 --jq .[].number" ]] || exit 2\n'
-        'printf "%s\n" "$TEST_PR_NUMBERS"\n'
-        'exit "$TEST_API_STATUS"\n',
-        encoding="utf-8",
-    )
-    gh.chmod(0o755)
-    output = tmp_path / "github-output"
-    env = dict(os.environ, GITHUB_REPOSITORY="NowDataLab/NowEDA", GITHUB_OUTPUT=str(output),
-               TEST_PR_NUMBERS=numbers, TEST_API_STATUS=str(api_status),
-               PATH=f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
-    run = subprocess.run(["bash", "-eo", "pipefail", "-c", script], env=env)
-    assert run.returncode == api_status
-    if numbers and not api_status:
-        assert output.read_text() == f"numbers<<NOWEDA_PR_NUMBERS\n{numbers}\nNOWEDA_PR_NUMBERS\n"
-    else:
-        assert not output.exists()
+def test_refresh_leaves_maintainer_replacement_alone(monkeypatch):
+    pull_request = {"number": 63, "labels": [{"name": "maintainer pick"}]}
+    rules = {"documentation": ["docs/**"], "tests": ["tests/**"]}
+    events = [
+        {"event": "unlabeled", "actor": {"type": "User"}, "label": {"name": "Documentation"}},
+        {"event": "labeled", "actor": {"type": "User"}, "label": {"name": "maintainer pick"}},
+    ]
+    posts = []
+
+    def list_items(repository, resource):
+        assert repository == REPO
+        if resource == "pulls/63/files":
+            return [{"filename": "docs/a.md"}, {"filename": "tests/test_a.py"}]
+        assert resource == "issues/63/events"
+        return events
+
+    monkeypatch.setattr(label_pull_requests, "list_repo_items", list_items)
+    monkeypatch.setattr(label_issue, "list_repo_items", list_items)
+    monkeypatch.setattr(label_issue, "repository_labels", lambda _: {"tests", "documentation"})
+    monkeypatch.setattr(label_issue.subprocess, "run", lambda args, **kwargs: posts.append((args, kwargs)))
+
+    label_pull_requests.label_pull_request(REPO, pull_request, rules)
+    assert len(posts) == 1
+    method = posts[0][0]
+    assert method[1:5] == ["api", "--method", "POST", f"repos/{REPO}/issues/63/labels"]
+    assert json.loads(posts[0][1]["input"]) == {"labels": ["tests"]}
+
+    pull_request["labels"].append({"name": "tests"})
+    label_pull_requests.label_pull_request(REPO, pull_request, rules)
+    assert len(posts) == 1
+
+
+def test_bot_removal_does_not_become_a_human_override(monkeypatch):
+    monkeypatch.setattr(label_issue, "list_repo_items", lambda *_: [
+        {"event": "unlabeled", "actor": {"type": "Bot"}, "label": {"name": "documentation"}},
+        {"event": "labeled", "actor": {"type": "User"}, "label": {"name": "documentation"}},
+    ])
+    monkeypatch.setattr(label_issue, "repository_labels", lambda _: {"documentation"})
+    posts = []
+    monkeypatch.setattr(label_issue.subprocess, "run", lambda *args, **kwargs: posts.append(kwargs))
+    label_issue.add_labels(REPO, 63, ["documentation"])
+    assert [json.loads(post["input"]) for post in posts] == [{"labels": ["documentation"]}]
+
+
+def test_list_repo_items_reads_every_page(monkeypatch):
+    def answer(args, text):
+        assert args == ["gh", "api", "--paginate", "--slurp", f"repos/{REPO}/issues/63/events?per_page=100"]
+        assert text
+        return '[[{"id": 1}], [{"id": 2}]]'
+
+    monkeypatch.setattr(label_issue.subprocess, "check_output", answer)
+    assert label_issue.list_repo_items(REPO, "issues/63/events") == [{"id": 1}, {"id": 2}]
+
+
+def test_main_only_labels_open_prs_from_the_config(monkeypatch):
+    monkeypatch.setenv("GITHUB_REPOSITORY", REPO)
+    pulls = [{"number": 63, "labels": []}]
+    monkeypatch.setattr(label_pull_requests, "list_repo_items", lambda repo, path: pulls if path == "pulls" else [])
+    calls = []
+    monkeypatch.setattr(label_pull_requests, "label_pull_request", lambda repo, pr, rules: calls.append((repo, pr, rules)))
+    label_pull_requests.main()
+    assert len(calls) == 1
+    repo, pr, rules = calls[0]
+    assert (repo, pr) == (REPO, pulls[0])
+    assert "docs/**" in rules["documentation"]
+    assert set(label_issue.AREA_LABELS.values()) <= rules.keys()

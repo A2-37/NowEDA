@@ -31,6 +31,7 @@ def test_apply_labels_handles_concurrent_label_creation(monkeypatch):
     repo = "NowDataLab/NowEDA"
     names = iter([set(), {"needs-triage"}])
     monkeypatch.setattr(label_issue, "repository_labels", lambda _: next(names))
+    monkeypatch.setattr(label_issue, "list_repo_items", lambda *_: [])
     calls = []
 
     def run(args, **kwargs):
@@ -55,3 +56,15 @@ def test_already_labeled_issue_avoids_api_calls(monkeypatch):
 
     monkeypatch.setattr(label_issue, "repository_labels", unexpected_call)
     label_issue.add_issue_labels("NowDataLab/NowEDA", {"labels": [{"name": "needs-triage"}]})
+
+
+def test_delayed_issue_labeling_also_respects_manual_removal(monkeypatch):
+    monkeypatch.setattr(label_issue, "list_repo_items", lambda *_: [
+        {"event": "unlabeled", "actor": {"type": "User"}, "label": {"name": "needs-triage"}},
+    ])
+
+    def unexpected_call(*args, **kwargs):
+        pytest.fail("A human removed the label before the issue job could finish.")
+
+    monkeypatch.setattr(label_issue, "repository_labels", unexpected_call)
+    label_issue.add_issue_labels("NowDataLab/NowEDA", {"number": 42, "labels": []})
