@@ -156,7 +156,7 @@ jobs:
           exit "$failed"
 
   report:
-    name: Open issues for repository health findings
+    name: Report repository health findings
     if: >-
       ${{ !cancelled() && github.repository == 'NowDataLab/NowEDA' && github.ref == 'refs/heads/main'
           && (needs.ci.result == 'failure' || needs.compatibility.result == 'failure'
@@ -178,7 +178,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Open one issue per new finding
+      - name: Report failed checks and update dependency issues
         env:
           GH_TOKEN: ${{ github.token }}
           CI_RESULT: ${{ needs.ci.result }}

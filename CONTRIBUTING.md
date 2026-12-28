@@ -83,11 +83,14 @@ reviews and merges each update.
 
 New issues get `needs-triage`. The bug report form adds `bug`, and its
 area dropdown can add a label such as `area: io` or `area: charts`.
-The [label workflow](.github/workflows/label-contributions.yml) checks open PRs
-twice an hour and adds labels from [the changed-file rules](.github/pr-labels.json).
-Existing labels stay in place. If a person removes a label from an issue or PR,
-the bot leaves that label off future automatic updates for that item. Maintainers can run **Actions → Label
-contributions → Run workflow** on `main` for an immediate refresh.
+The [Label issues and pull requests workflow](.github/workflows/label-issues-and-pull-requests.yml)
+checks open PRs twice an hour against [the changed-file rules](.github/pr-labels.json).
+It also labels open repository health issues during that refresh. Dependency
+advisories get `dependencies` and `security`, docs failures get
+`documentation`, and other health failures get `ci`.
+If a person removes a label from an issue or PR, the bot leaves that label off
+future automatic updates for that item. Maintainers can run **Actions → Label
+issues and pull requests → Run workflow** on `main` for an immediate refresh.
 
 ## Example PR description
 
@@ -213,7 +216,7 @@ The [Repository health workflow](.github/workflows/repository-health.yml)
 runs daily. It checks the published docs, tutorials, charts, sample data, and
 the four README badges. It installs the PyPI package in a fresh environment to
 test HTML and JSON exports. It audits the same release on Python 3.11 and
-3.8, grouping matches by package and advisory across both installs.
+3.8 and groups the advisory matches from both installs by dependency.
 Each night at 07:23 UTC it also builds `main`, tests the wheel on
 Linux, Windows, and macOS, and checks the installed quick starts and tutorial
 on Python 3.9, 3.10, and 3.12. A macOS failure gets its own issue when GitHub
@@ -228,11 +231,13 @@ If a release is incomplete, the workflow stops and lists missing files.
 Verify the original build and its checks, upload only the missing artifacts
 from that build, then rerun the workflow to confirm both files are present.
 
-The workflow opens a `[Repo health]` issue for each failed check or public
-advisory. An open issue covers repeat findings until it is closed. Failure
+The workflow opens a `[Repo health]` issue for each failed check and maintains
+one advisory issue per dependency. For a tracked dependency, the bot appends
+only newly reported advisories, affected installations, or fixed versions.
+Earlier findings and maintainer notes stay in the issue. Failure
 reports link to the exact job and list the runner labels and failed steps.
 Recognized GitHub annotations add details such as a missing Python build or
 the URL that failed a docs check. Advisory reports include the installed
-NowEDA and dependency versions, the advisory link, and any fixed versions
-listed by the audit. To run the checks manually, open
+NowEDA and dependency versions, affected Python versions, all advisory links,
+and any fixed versions listed by the audit. To run the checks manually, open
 **Actions → Repository health → Run workflow**.

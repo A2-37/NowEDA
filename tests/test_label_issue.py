@@ -68,3 +68,37 @@ def test_delayed_issue_labeling_also_respects_manual_removal(monkeypatch):
 
     monkeypatch.setattr(label_issue, "repository_labels", unexpected_call)
     label_issue.add_issue_labels("NowDataLab/NowEDA", {"number": 42, "labels": []})
+
+
+@pytest.mark.parametrize(("key", "expected"), [
+    ("advisory:pillow", ["needs-triage", "dependencies", "security"]),
+    ("advisory:pillow:CVE-2026-1", ["needs-triage", "dependencies", "security"]),
+    ("published-docs", ["needs-triage", "documentation"]),
+    ("source-ci", ["needs-triage", "ci"]),
+])
+def test_repo_health_issues_get_labels_for_their_findings(key, expected):
+    issue = {"body": f"<!-- noweda-health:{key} -->", "user": {"login": "github-actions[bot]"}}
+    assert label_issue.issue_labels(issue) == expected
+    issue["user"]["login"] = "contributor"
+    assert label_issue.issue_labels(issue) == ["needs-triage"]
+
+
+def test_scheduled_issue_sweep_backfills_only_repo_health_issues(monkeypatch):
+    repo = "NowDataLab/NowEDA"
+    advisory = {"number": 65, "body": "<!-- noweda-health:advisory:pillow -->",
+                "user": {"login": "github-actions[bot]"}}
+    items = [
+        advisory,
+        dict(advisory, number=24, pull_request={}),
+        dict(advisory, number=66, body=None),
+        dict(advisory, number=67, user={"login": "contributor"}),
+    ]
+    monkeypatch.setenv("GITHUB_REPOSITORY", repo)
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "schedule")
+    monkeypatch.setattr(label_issue, "list_repo_items", lambda *_: items)
+    called = []
+    monkeypatch.setattr(label_issue, "add_issue_labels", lambda *args: called.append(args))
+
+    label_issue.main()
+
+    assert called == [(repo, advisory)]

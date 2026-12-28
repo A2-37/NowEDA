@@ -1,4 +1,4 @@
-"""Add labels from NowEDA's issue form to newly opened GitHub issues."""
+"""Label new GitHub issues and refresh labels on open repository health issues."""
 
 import json
 import os
@@ -20,12 +20,29 @@ AREA_FIELD = re.compile(
     r"^### Where did you run into the problem\?[ \t]*\r?\n(?:[ \t]*\r?\n)*([^\r\n]*)",
     re.MULTILINE,
 )
+HEALTH_MARKER = re.compile(r"<!-- noweda-health:([A-Za-z0-9._:+-]+) -->")
+
+
+def health_issue_key(issue):
+    if (issue.get("user") or {}).get("login") == "github-actions[bot]":
+        marker = HEALTH_MARKER.match(issue.get("body") or "")
+        if marker:
+            return marker[1]
+    return None
 
 
 def issue_labels(issue):
     existing = {label["name"].casefold() for label in issue.get("labels", [])}
     labels = ["needs-triage"]
-    if "bug" in existing:
+    health_key = health_issue_key(issue)
+    if health_key:
+        if health_key.startswith("advisory:"):
+            labels.extend(("dependencies", "security"))
+        elif health_key == "published-docs":
+            labels.append("documentation")
+        else:
+            labels.append("ci")
+    elif "bug" in existing:
         area = AREA_FIELD.search(issue.get("body") or "")
         if area and area[1].strip() in AREA_LABELS:
             labels.append(AREA_LABELS[area[1].strip()])
@@ -98,9 +115,17 @@ def add_issue_labels(repository, issue):
 
 
 def main():
-    event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
-    if event.get("action") == "opened" and "issue" in event:
-        add_issue_labels(os.environ["GITHUB_REPOSITORY"], event["issue"])
+    repository = os.environ["GITHUB_REPOSITORY"]
+    event_name = os.environ["GITHUB_EVENT_NAME"]
+    if event_name == "issues":
+        event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+        if event.get("action") == "opened" and "issue" in event:
+            add_issue_labels(repository, event["issue"])
+    elif event_name in {"schedule", "workflow_dispatch"}:
+        # Issues created with GITHUB_TOKEN do not trigger another workflow.
+        for issue in list_repo_items(repository, "issues"):
+            if "pull_request" not in issue and health_issue_key(issue):
+                add_issue_labels(repository, issue)
 
 
 if __name__ == "__main__":
