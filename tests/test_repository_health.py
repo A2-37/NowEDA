@@ -215,3 +215,28 @@ def test_macos_issue_is_separate_from_other_ci_failures(monkeypatch, also_failed
     assert all("/job/11" not in item.details for item in results)
     if also_failed:
         assert "/job/12" in results[1].details and "/job/10" not in results[1].details
+
+
+def test_legacy_and_default_advisories_share_one_issue():
+    record = {"package": "example", "id": "CVE-2026-42", "github_id": None,
+              "version": "3.1", "fix_versions": ["3.2"]}
+    legacy = dict(record, version="1.0")
+    findings = health.findings_for_run(
+        "success", "success", "success", "success", [record],
+        legacy_advisories=[legacy, dict(legacy, id="CVE-2026-43")],
+    )
+    assert len(findings) == 2
+    shared, oldest = findings
+    assert shared.key == "advisory:example:CVE-2026-42"
+    assert "Python 3.11 selected `example==3.1`" in shared.details
+    assert "Python 3.8 selected `example==1.0`" in shared.details
+    assert "Python 3.11" not in oldest.details
+    assert "Python 3.8" in oldest.details
+
+
+def test_legacy_version_cannot_inject_issue_markup():
+    record = {"package": "example", "version": "1.0\\n@mention", "id": "example",
+              "github_id": None, "fix_versions": []}
+    with pytest.raises(ValueError, match="metadata"):
+        health.findings_for_run("success", "success", "success", "success", [],
+                                legacy_advisories=[record])

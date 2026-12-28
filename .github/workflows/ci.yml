@@ -164,33 +164,7 @@ jobs:
       - name: Check release version and publication status
         if: inputs.check_pypi
         id: pypi
-        run: |
-          python - <<'PY'
-          import json
-          import os
-          import runpy
-          import urllib.error
-          import urllib.request
-          import zipfile
-          from email.parser import BytesParser
-          from pathlib import Path
-
-          version = runpy.run_path("noweda/_version.py")["__version__"]
-          wheel, = Path("dist").glob("*.whl")
-          with zipfile.ZipFile(wheel) as archive:
-              metadata, = [n for n in archive.namelist() if n.endswith(".dist-info/METADATA")]
-              assert BytesParser().parsebytes(archive.read(metadata))["Version"] == version
-          try:
-              with urllib.request.urlopen(f"https://pypi.org/pypi/noweda/{version}/json", timeout=20) as response:
-                  json.load(response)
-              published = True
-          except urllib.error.HTTPError as exc:
-              if exc.code != 404:
-                  raise
-              published = False
-          with open(os.environ["GITHUB_OUTPUT"], "a") as handle:
-              print(f"published={str(published).lower()}", file=handle)
-          PY
+        run: python scripts/check_release.py
       - uses: actions/upload-artifact@v4
         with:
           name: distributions
@@ -326,7 +300,7 @@ jobs:
     name: macOS wheel and notebook smoke test
     if: needs.build.outputs.published != 'true' && needs.build.outputs.skip_macos != 'true'
     needs: build
-    runs-on: macos-26
+    runs-on: ${{ github.event_name == 'pull_request' && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4

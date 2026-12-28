@@ -226,3 +226,48 @@
     transition: none;
   }
 }
+
+/* Preserve contrast on both the standard and tinted tutorial code panels. */
+[data-md-color-scheme="default"] .md-typeset {
+  --md-code-hl-keyword-color: #2c58a5;
+  --md-code-hl-namespace-color: #873493;
+  --md-code-hl-function-color: #873493;
+  --md-code-hl-number-color: #a6372e;
+  --md-code-hl-string-color: #17633d;
+  --md-code-hl-comment-color: #5d576a;
+}
+
+[data-md-color-scheme="slate"] .md-typeset {
+  --md-code-hl-number-color: #ff9184;
+  --md-code-hl-comment-color: #b7b4c4;
+  --md-code-hl-keyword-color: #9bbdff;
+  --md-code-hl-function-color: #edaff8;
+  --md-code-hl-namespace-color: #edaff8;
+}
+
+.ndl-actions p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+}
+
+.md-typeset .ndl-actions .md-button {
+  padding: .55em .9em;
+  color: #5428a3;
+}
+
+[data-md-color-scheme="slate"] .ndl-actions .md-button {
+  color: #d9c5ff;
+}
+
+.md-typeset .ndl-actions .md-button--primary,
+.md-typeset .ndl-actions .md-button:is(:hover, :focus) {
+  background: #6538aa;
+  border-color: #6538aa;
+  color: white;
+}
+
+.md-typeset .ndl-actions .md-button:focus-visible {
+  outline: 3px solid var(--md-typeset-a-color);
+  outline-offset: 3px;
+}

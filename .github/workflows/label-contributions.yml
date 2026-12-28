@@ -1,0 +1,53 @@
+name: Label contributions
+
+on:
+  issues:
+    types: [opened]
+  schedule:
+    - cron: '17,47 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  issues:
+    name: Label new issues
+    if: github.event_name == 'issues'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Add triage and issue-form labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/label_issue.py
+
+  pull-requests:
+    name: Label pull requests by changed files
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    concurrency:
+      group: label-open-pull-requests
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Apply missing labels while respecting manual removals
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m scripts.label_pull_requests

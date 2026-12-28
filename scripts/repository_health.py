@@ -75,7 +75,7 @@ def read_advisories(report, status):
 
 def findings_for_run(
     ci_result, pypi_result, smoke_result, docs_result, advisories, *,
-    compatibility_result=None, audited_noweda_version=None,
+    compatibility_result=None, audited_noweda_version=None, legacy_advisories=(),
 ):
     findings = []
     if ci_result == "failure":
@@ -105,11 +105,18 @@ def findings_for_run(
             "The workflow could not verify all published documentation and tutorial assets.",
         ))
 
-    for advisory in advisories:
-        name, version, advisory_id = (advisory[key] for key in ("package", "version", "id"))
+    # Use the existing marker per advisory, even when resolutions differ.
+    grouped = {}
+    for python, records in (("3.11", advisories), ("3.8", legacy_advisories)):
+        for record in records:
+            key = (record["package"], record["id"])
+            versions = grouped.setdefault(key, {})
+            versions[python] = record
+    for (name, advisory_id), versions in grouped.items():
+        advisory = next(iter(versions.values()))
         fixes = advisory["fix_versions"]
         if not all(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.!+_-]*", value)
-                   for value in (name, version, advisory_id, *fixes)):
+                   for value in (name, advisory_id, *fixes, *(r["version"] for r in versions.values()))):
             raise ValueError("Unexpected package or advisory metadata from pip-audit.")
         github_id = advisory["github_id"] or advisory_id
         advisory_url = (
@@ -124,11 +131,15 @@ def findings_for_run(
         package_install = "the published NowEDA package"
         if audited_noweda_version and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.!+_-]*", audited_noweda_version):
             package_install = f"`noweda=={audited_noweda_version}` from PyPI"
+        resolutions = "\n".join(
+            f"- Python {python} selected `{name}=={record['version']}`."
+            for python, record in versions.items()
+        )
         findings.append(Finding(
             f"advisory:{name}:{advisory_id}", f"[Repo health] {name} dependency advisory {advisory_id}",
-            f"A clean install of {package_install} selected `{name}=={version}`. "
-            f"pip-audit reported [{advisory_id}]({advisory_url}).\n\n"
-            f"{guidance} Check which supported environments resolve to this version before updating dependencies.",
+            f"pip-audit reported [{advisory_id}]({advisory_url}) for a clean install of {package_install}.\n\n"
+            f"{resolutions}\n\n{guidance} Check Python compatibility before applying a fix. "
+            "A dependency match alone does not establish exposure through NowEDA.",
         ))
     return findings
 
@@ -281,6 +292,7 @@ def main():
     findings = findings_for_run(
         env.get("CI_RESULT"), env.get("PYPI_RESULT"), env.get("SMOKE_RESULT"), env.get("DOCS_RESULT"),
         json.loads(env.get("ADVISORIES") or "[]"),
+        legacy_advisories=json.loads(env.get("LEGACY_ADVISORIES") or "[]"),
         compatibility_result=env.get("COMPATIBILITY_RESULT"),
         audited_noweda_version=env.get("AUDITED_NOWEDA_VERSION"),
     )

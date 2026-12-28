@@ -79,6 +79,16 @@ PRs come from GitHub's Dependabot account and only update existing dependency
 versions. Dependency review and the full test matrix still run. A maintainer
 reviews and merges each update.
 
+## Automatic labels
+
+New issues get `needs-triage`. The bug report form adds `bug`, and its
+area dropdown can add a label such as `area: io` or `area: charts`.
+The [label workflow](.github/workflows/label-contributions.yml) checks open PRs
+twice an hour and adds labels from [the changed-file rules](.github/pr-labels.json).
+Existing labels stay in place. If a person removes a label from an issue or PR,
+the bot leaves that label off future automatic updates for that item. Maintainers can run **Actions → Label
+contributions → Run workflow** on `main` for an immediate refresh.
+
 ## Example PR description
 
 This fictional example shows how to write a PR that closes an issue. Use your
@@ -187,6 +197,8 @@ analysis modules, macOS runs in the nightly checks. Changes to dependencies,
 packaging, versions, file handling, notebooks, or the executable beginner
 tutorial still require macOS before merge. Unrecognized paths also require
 macOS. The [file list](scripts/macos_scope.py) comes from the PR's base branch.
+PR smoke tests use the GitHub-hosted `macos-26-intel` runner. Nightly and
+release smoke tests use Apple Silicon on `macos-26`.
 
 The browser demo runs in Chromium, Firefox, and WebKit on code runs,
 releases, and nightly checks. One Linux job
@@ -200,16 +212,21 @@ Codecov upload runs separately from the required `PR CI` check.
 The [Repository health workflow](.github/workflows/repository-health.yml)
 runs daily. It checks the published docs, tutorials, charts, sample data, and
 the four README badges. It installs the PyPI package in a fresh environment to
-test HTML and JSON exports and audits its dependencies for published
-advisories. Each night at 07:23 UTC it also builds `main`, tests the wheel on
+test HTML and JSON exports. It audits the same release on Python 3.11 and
+3.8, grouping matches by package and advisory across both installs.
+Each night at 07:23 UTC it also builds `main`, tests the wheel on
 Linux, Windows, and macOS, and checks the installed quick starts and tutorial
 on Python 3.9, 3.10, and 3.12. A macOS failure gets its own issue when GitHub
 makes job details available.
 
-The PyPI workflow verifies the wheel version on `main`. If PyPI already has
-that version, it skips the Windows and macOS jobs and the upload. New releases
-must pass all three platform checks before the tested distributions can be
-published.
+Manual documentation and package runs validate any selected branch.
+Only `main` can deploy the docs or publish a package. When PyPI already
+lists both expected distribution filenames, the release workflow skips
+Windows, macOS and upload. A new release must pass all three platform checks.
+
+If a release is incomplete, the workflow stops and lists missing files.
+Verify the original build and its checks, upload only the missing artifacts
+from that build, then rerun the workflow to confirm both files are present.
 
 The workflow opens a `[Repo health]` issue for each failed check or public
 advisory. An open issue covers repeat findings until it is closed. Failure
