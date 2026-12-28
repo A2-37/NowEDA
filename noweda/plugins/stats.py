@@ -1,4 +1,4 @@
-from noweda.dtypes import is_textual
+from noweda.dtypes import is_textual, numeric_for_reductions
 import pandas as pd
 from .base import BasePlugin
 
@@ -25,6 +25,7 @@ class StatsPlugin(BasePlugin):
             }
 
             if series.dtype.kind in ("i", "u", "f"):
+                series = numeric_for_reductions(series)
                 col_stats.update({
                     "mean": _stat_float(series.mean()),
                     "median": _stat_float(series.median()) if col_stats["count"] else float("nan"),
@@ -38,7 +39,7 @@ class StatsPlugin(BasePlugin):
                 })
             elif is_textual(series):
                 top = series.value_counts()
-                if not top.empty:
+                if not top.empty and top.iloc[0] > 0:
                     col_stats["top_value"] = str(top.index[0])
                     col_stats["top_freq"] = int(top.iloc[0])
 

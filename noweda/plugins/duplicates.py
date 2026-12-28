@@ -10,7 +10,7 @@ class DuplicatesPlugin(BasePlugin):
         n_rows = len(df)
 
         duplicate_rows = int(df.duplicated().sum())
-        duplicate_pct = round(duplicate_rows / n_rows, 4) if n_rows > 0 else 0.0
+        duplicate_pct = duplicate_rows / n_rows if n_rows > 0 else 0.0
 
         constant_columns = [
             col for col in df.columns if df[col].nunique(dropna=False) <= 1

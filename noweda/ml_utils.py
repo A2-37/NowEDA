@@ -1,7 +1,11 @@
 """ML-specific utilities for feature analysis and preprocessing recommendations."""
 
+from noweda.dtypes import numeric_for_reductions
+
 import numpy as np
 import pandas as pd
+
+from noweda.dtypes import is_indicator
 
 
 def calculate_vif(df, numeric_cols=None):
@@ -16,6 +20,7 @@ def calculate_vif(df, numeric_cols=None):
     if numeric_cols is None:
         numeric_cols = df.select_dtypes(include=['number']).columns.tolist()
 
+    numeric_cols = [c for c in numeric_cols if not isinstance(df[c].dtype, pd.SparseDtype)]
     if len(numeric_cols) < 2:
         return {}
 
@@ -109,11 +114,13 @@ def get_scaling_recommendation(col):
     if len(col_clean) == 0:
         return "unknown"
 
+    if is_indicator(col_clean):
+        return "optional"
     min_val, max_val = col_clean.min(), col_clean.max()
     range_val = max_val - min_val
 
     # If range is very large or mean >> median, likely needs scaling
-    skew = col_clean.skew()
+    skew = numeric_for_reductions(col_clean).skew()
     if range_val > 100 or (pd.notna(skew) and abs(skew) > 1):
         return "scale (StandardScaler or MinMaxScaler)"
 
@@ -126,10 +133,10 @@ def get_transformation_suggestion(col):
         return None
 
     col_clean = col.dropna()
-    if len(col_clean) < 3:
+    if len(col_clean) < 3 or is_indicator(col_clean):
         return None
 
-    skewness = col_clean.skew()
+    skewness = numeric_for_reductions(col_clean).skew()
 
     # Only suggest if right-skewed (positive) and all positive values
     if pd.notna(skewness) and skewness > 1 and col_clean.min() > 0:
@@ -188,7 +195,7 @@ def rare_category_detection(col, threshold=0.01, role="unknown"):
 
     col_clean = col.dropna()
     value_counts = col_clean.value_counts(normalize=True)
-    rare = value_counts[value_counts < threshold]
+    rare = value_counts[(value_counts > 0) & (value_counts < threshold)]
 
     return rare.to_dict() if len(rare) > 0 else {}
 
@@ -222,9 +229,14 @@ def assess_column_quality(col, role="unknown"):
     if role == "categorical" and col.nunique() > 50:
         issues.append(f"High cardinality ({col.nunique()} unique)")
 
+    if is_indicator(col_clean) and col_clean.nunique() == 2:
+        if col_clean.value_counts(normalize=True).max() > 0.8:
+            issues.append("Imbalanced binary values")
+        return ("⚠ Check" if issues else "✓ Good"), issues
+
     # Check for skewness in numeric
     if col.dtype.kind in ('i', 'u', 'f') and len(col_clean) > 2:
-        skewness = col_clean.skew()
+        skewness = numeric_for_reductions(col_clean).skew()
         if pd.notna(skewness) and abs(skewness) > 2:
             issues.append(f"Highly skewed ({skewness:.2f})")
         elif pd.notna(skewness) and abs(skewness) > 1:

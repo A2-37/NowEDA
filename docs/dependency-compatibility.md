@@ -9,6 +9,21 @@ The snapshot covers the wheel built from [commit `1ed289b`](https://github.com/N
 
 [Download the exact resolved package versions (TSV)](assets/dependency-versions-0.3.6.tsv), including indirect dependencies.
 
+## Choosing a Python version
+
+For new projects, use a maintained Python release such as 3.11 or 3.13 and
+allow compatible package updates. Daily health checks audit the same PyPI
+release on Python 3.8 and 3.11. Each new advisory issue lists the affected
+resolutions detected together in that run.
+
+Python 3.8 remains a compatibility target. It cannot install the fixes from
+[the legacy audit](https://github.com/NowDataLab/NowEDA/issues/40).
+[scikit-learn 1.5.0](https://pypi.org/project/scikit-learn/1.5.0/) and
+[fonttools 4.60.2](https://pypi.org/project/fonttools/4.60.2/) require Python 3.9+.
+[PyArrow 23.0.1](https://pypi.org/project/pyarrow/23.0.1/) and
+[Pillow 12.1.1](https://pypi.org/project/pillow/12.1.1/) require Python 3.10+.
+Upgrade Python and recreate the environment before applying incompatible fixes.
+
 ## Standard installation
 
 | Profile | Python | Platform | pandas | numpy | matplotlib | scipy | scikit-learn | pyspark | duckdb | pyarrow | openpyxl | lxml | Verification |

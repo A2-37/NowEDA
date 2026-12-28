@@ -79,6 +79,14 @@ PRs come from GitHub's Dependabot account and only update existing dependency
 versions. Dependency review and the full test matrix still run. A maintainer
 reviews and merges each update.
 
+## Automatic labels
+
+New issues get `needs-triage`. The bug report form adds `bug`, and its
+area dropdown can add a label such as `area: io` or `area: charts`.
+New and updated PRs get labels from their changed paths using
+[the PR label rules](.github/labeler.yml). Existing labels stay in place when
+the files change, so maintainers can still adjust them during review.
+
 ## Example PR description
 
 This fictional example shows how to write a PR that closes an issue. Use your
@@ -187,6 +195,8 @@ analysis modules, macOS runs in the nightly checks. Changes to dependencies,
 packaging, versions, file handling, notebooks, or the executable beginner
 tutorial still require macOS before merge. Unrecognized paths also require
 macOS. The [file list](scripts/macos_scope.py) comes from the PR's base branch.
+PR smoke tests use the GitHub-hosted `macos-26-intel` runner. Nightly and
+release smoke tests use Apple Silicon on `macos-26`.
 
 The browser demo runs in Chromium, Firefox, and WebKit on code runs,
 releases, and nightly checks. One Linux job
@@ -200,8 +210,9 @@ Codecov upload runs separately from the required `PR CI` check.
 The [Repository health workflow](.github/workflows/repository-health.yml)
 runs daily. It checks the published docs, tutorials, charts, sample data, and
 the four README badges. It installs the PyPI package in a fresh environment to
-test HTML and JSON exports and audits its dependencies for published
-advisories. Each night at 07:23 UTC it also builds `main`, tests the wheel on
+test HTML and JSON exports. It audits the same release on Python 3.11 and
+3.8, grouping matches by package and advisory across both installs.
+Each night at 07:23 UTC it also builds `main`, tests the wheel on
 Linux, Windows, and macOS, and checks the installed quick starts and tutorial
 on Python 3.9, 3.10, and 3.12. A macOS failure gets its own issue when GitHub
 makes job details available.

@@ -40,6 +40,10 @@ Starts at **100** and is penalised by data quality issues.
 | Outliers (many) | >5% of observed numeric values flagged | −10 |
 | Outliers (some) | >1% and ≤5% of observed numeric values flagged | −5 |
 
+Duplicate penalties use the exact fraction before rounding. Boolean and
+0/1 indicators do not contribute to IQR outlier rates or skew penalties.
+A rare positive flag can be a valid outcome. Check its class balance instead.
+
 Final score is clamped to `[0, 100]`.
 
 **Example:**
