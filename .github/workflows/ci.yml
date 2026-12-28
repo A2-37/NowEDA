@@ -122,7 +122,7 @@ jobs:
           # Authenticate from a job that checks out only the target branch's code.
           ref: ${{ github.event.pull_request.base.sha || github.sha }}
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: noweda-python-coverage
           path: ${{ runner.temp }}/codecov
@@ -218,7 +218,7 @@ jobs:
         run: |
           python scripts/check_readme.py --prepare
           python scripts/check_readme.py
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: distributions
           path: ${{ runner.temp }}/noweda-distributions
@@ -277,7 +277,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: distributions
           path: ${{ runner.temp }}/noweda-distributions
@@ -335,7 +335,7 @@ jobs:
           python-version: '3.11'
           cache: pip
           cache-dependency-path: pyproject.toml
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: distributions
           path: ${{ runner.temp }}/noweda-distributions
