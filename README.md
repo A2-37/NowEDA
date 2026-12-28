@@ -49,16 +49,23 @@
 
 ## Quick start
 
-### Install NowEDA
+### Install & Update NowEDA
 
-Run this in a terminal.
+Install NowEDA from a terminal.
 
 ```bash
 pip install noweda
 ```
 
-NowEDA requires Python 3.8 or later and includes plotting. In a Jupyter notebook, run
-`%pip install noweda` in a cell to install it for the active kernel.
+If you already have NowEDA, update it in the same environment.
+
+```bash
+pip install --upgrade noweda
+```
+
+NowEDA requires Python 3.8 or later and includes plotting. In a Jupyter notebook,
+run `%pip install noweda` to install or `%pip install --upgrade noweda` to update
+for the active kernel.
 [Installation guide](https://nowdatalab.github.io/NowEDA/installation/)
 · [Tested dependency versions](https://nowdatalab.github.io/NowEDA/dependency-compatibility/)
 
