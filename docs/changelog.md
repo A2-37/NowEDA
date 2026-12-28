@@ -7,6 +7,7 @@ All notable changes to NowEDA are documented here.
 ## Unreleased
 
 - Show intervals such as 90 minutes and 6 hours correctly, ignoring duplicate timestamps.
+- Reject CLI output aliases and require reopening a changed large-mode source.
 
 ---
 
