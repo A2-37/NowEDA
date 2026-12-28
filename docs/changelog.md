@@ -7,6 +7,7 @@ All notable changes to NowEDA are documented here.
 ## Unreleased
 
 - Score exact duplicate rates, exclude 0/1 indicators from continuous penalties and show consistent percentages.
+- Reject CLI output aliases and require reopening a changed large-mode source.
 
 ---
 
