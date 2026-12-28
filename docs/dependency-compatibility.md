@@ -1,7 +1,7 @@
 # Tested dependency versions for NowEDA 0.3.6
 
-This page records the 0.3.6 compatibility audit. The [installation guide](installation.md)
-lists the requirements for NowEDA 0.3.7, which limits PyArrow to versions below 26.
+This page records the 0.3.6 compatibility audit. See the
+[installation guide](installation.md) for current requirements.
 
 Use this table to reproduce a tested setup or compare it with an installation that behaves differently. Each row records one set of versions tested together. Windows coverage in this snapshot is limited to the Python 3.11 wheel, CLI, and notebook smoke tests.
 
@@ -13,16 +13,18 @@ The snapshot covers the wheel built from [commit `1ed289b`](https://github.com/N
 
 For new projects, use a maintained Python release such as 3.11 or 3.13 and
 allow compatible package updates. Daily health checks audit the same PyPI
-release on Python 3.8 and 3.11. Each new advisory issue lists the affected
-resolutions detected together in that run.
+release on Python 3.8 and 3.11 and group findings by dependency.
 
-Python 3.8 remains a compatibility target. It cannot install the fixes from
-[the legacy audit](https://github.com/NowDataLab/NowEDA/issues/40).
-[scikit-learn 1.5.0](https://pypi.org/project/scikit-learn/1.5.0/) and
-[fonttools 4.60.2](https://pypi.org/project/fonttools/4.60.2/) require Python 3.9+.
-[PyArrow 23.0.1](https://pypi.org/project/pyarrow/23.0.1/) and
-[Pillow 12.1.1](https://pypi.org/project/pillow/12.1.1/) require Python 3.10+.
-Upgrade Python and recreate the environment before applying incompatible fixes.
+- Python 3.8 remains a compatibility target and resolves older releases of
+  [fontTools](https://github.com/NowDataLab/NowEDA/issues/122) and
+  [scikit-learn](https://github.com/NowDataLab/NowEDA/issues/125). The patched
+  releases for the advisories in those trackers require Python 3.9 or later.
+- The [Pillow tracker](https://github.com/NowDataLab/NowEDA/issues/123) covers
+  advisories in both legacy and modern environments. Each advisory lists its
+  affected versions and any available fixes.
+- The advisory in the [PyArrow tracker](https://github.com/NowDataLab/NowEDA/issues/124)
+  concerns a C++ feature outside the Python bindings used by NowEDA.
+  [Apache Arrow advisory](https://github.com/advisories/GHSA-rgxp-2hwp-jwgg)
 
 ## Standard installation
 
@@ -73,6 +75,5 @@ PySpark 4.3.0 also passed real Parquet and ORC reads and conversion to pandas on
 - With pandas 2.1.4 and NumPy 1.26.4, dependency resolution accepted PyArrow 27.0.0, but PyArrow refused to import. This caused seven file-format test failures despite the metadata check passing. Re-running with PyArrow 25.0.1 passed the complete suite.
 - With pandas 3.0.6, one classification recommendation test failed with `cannot reindex on an axis with duplicate labels`. The pandas 3.1.2 profile passed.
 - The local Python 3.8 quick-start runner supplied the equivalent of `Path.is_relative_to()`, which was introduced in Python 3.9. The package wheel was exercised as built.
-- The audit found published advisories in both the modern and legacy dependency sets. These version sets document compatibility. Review [the current Pillow advisory](https://github.com/NowDataLab/NowEDA/issues/8) and [legacy-runtime advisories](https://github.com/NowDataLab/NowEDA/issues/40) before freezing an environment.
 
 The default installation and dependency metadata are described in the [installation guide](installation.md).
