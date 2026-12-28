@@ -51,8 +51,8 @@ maintenance PRs. Maintainers review the accuracy of the descriptions,
 changelog, testing summary, and AI disclosure.
 
 If a field is missing, open the PR’s **Checks** tab and read the
-**PR requirements** output. Edit the PR description and save it to run
-PR CI again.
+**PR requirements** output. Edit the PR description and save it to rerun
+that check.
 
 ## Automated dependency updates
 
@@ -121,18 +121,26 @@ download on first use. On Linux, run `python -m playwright install --with-deps`
 if system libraries are missing. Failed browser checks retain screenshots and
 traces under `build/browser-check-results/`.
 
-PR CI starts when a PR opens, receives new commits or edits, reopens, or changes
-its draft status, labels, assignees, or review requests. A newer run cancels
-the older run for that PR. The required checks cover Ruff, the Linux test matrix,
-the package and documentation build, dependency review, and the installed
-wheel on Windows and macOS. CI builds the distributions once at the start.
-The Windows and macOS jobs test the built wheel, the beginner playground
-notebook, and the full tutorial. CI skips the macOS job for changes limited to
-regular documentation files. The allowed files are `README.md`,
-`CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, and Markdown or image files under
-`docs/`. Changes to symbolic links or other files keep macOS required. The
-browser demo runs in Chromium, Firefox, and WebKit on PRs, releases, and the
-weekly main-branch check. One Linux job
+Two required checks protect `main`.
+
+- **PR requirements** validates the checklist on every PR update, including
+  changes to the description, labels, assignees, draft status, or reviewers.
+  Fixing a missing field leaves the code tests running.
+- **PR CI** tests the proposed code when a PR opens, reopens, receives commits,
+  or changes its base branch. A new code run cancels the previous code run
+  for that PR. Checks cover Ruff, the Linux test matrix, dependency review,
+  documentation, browser tests, packaging, and the installed wheel on Windows.
+
+The Windows and macOS jobs run the CLI, beginner playground and full tutorial
+against the same built wheel. The Windows installation measurement stays
+uncached. For changes limited to guides, images, Python tests, or selected
+analysis modules, macOS runs in the nightly checks. Changes to dependencies,
+packaging, versions, file handling, notebooks, or the executable beginner
+tutorial still require macOS before merge. Unrecognized paths also require
+macOS. The [file list](scripts/macos_scope.py) comes from the PR's base branch.
+
+The browser demo runs in Chromium, Firefox, and WebKit on code runs,
+releases, and nightly checks. One Linux job
 publishes the Python coverage report in its Actions summary and saves it as an
 artifact. Codecov uses that same report for an informational check on changed
 lines in contributor PRs. Pushes to `main` supply the coverage baseline. The
@@ -144,8 +152,15 @@ The [Repository health workflow](.github/workflows/repository-health.yml)
 runs daily. It checks the published docs, tutorials, charts, sample data, and
 the four README badges. It installs the PyPI package in a fresh environment to
 test HTML and JSON exports and audits its dependencies for published
-advisories. The Monday run also tests and builds `main` and checks the
-installed quick starts and tutorial on Python 3.9, 3.10, and 3.12.
+advisories. Each night at 07:23 UTC it also builds `main`, tests the wheel on
+Linux, Windows, and macOS, and checks the installed quick starts and tutorial
+on Python 3.9, 3.10, and 3.12. A macOS failure gets its own issue when GitHub
+makes job details available.
+
+The PyPI workflow verifies the wheel version on `main`. If PyPI already has
+that version, it skips the Windows and macOS jobs and the upload. New releases
+must pass all three platform checks before the tested distributions can be
+published.
 
 The workflow opens a `[Repo health]` issue for each failed check or public
 advisory. An open issue covers repeat findings until it is closed. Failure

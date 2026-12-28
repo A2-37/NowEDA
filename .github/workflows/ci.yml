@@ -2,50 +2,29 @@ name: Test and build
 
 on:
   pull_request:
-    types:
-      - opened
-      - synchronize
-      - reopened
-      - edited
-      - ready_for_review
-      - converted_to_draft
-      - labeled
-      - unlabeled
-      - assigned
-      - unassigned
-      - review_requested
-      - review_request_removed
+    # Retargeting the PR is also an edit. Only that kind of edit changes code.
+    types: [opened, synchronize, reopened, edited]
   workflow_call:
+    inputs:
+      check_pypi:
+        description: Skip platform tests only for an already published version on main.
+        type: boolean
+        default: false
+    outputs:
+      publish:
+        value: ${{ jobs.pr-check.outputs.publish }}
 
 permissions:
   contents: read
 
 concurrency:
-  group: noweda-ci-${{ github.event.pull_request.number || github.run_id }}
+  # Isolate title and body edits from in-flight code checks.
+  group: noweda-ci-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.action == 'edited' && github.event.changes.base == null && 'metadata' || 'code' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  pr-requirements:
-    name: PR requirements
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    outputs:
-      docs_only: ${{ steps.requirements.outputs.docs_only }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - name: Check the PR against the base branch policy
-        id: requirements
-        run: |
-          git show HEAD^1:scripts/check_pr_requirements.py > "$RUNNER_TEMP/check_pr_requirements.py"
-          python "$RUNNER_TEMP/check_pr_requirements.py"
-
   lint:
+    if: &test-code github.event.action != 'edited' || github.event.changes.base != null
     name: Ruff
     runs-on: ubuntu-latest
     steps:
@@ -55,10 +34,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+          cache: pip
+          cache-dependency-path: requirements-quality.txt
       - run: python -m pip install -r requirements-quality.txt
       - run: python -m ruff check --select E9,F noweda tests browser_tests scripts
 
   test:
+    if: *test-code
     runs-on: ${{ matrix.runner || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
@@ -89,6 +71,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            requirements-quality.txt
       - name: Install test dependencies
         env:
           # Use the latest compatible wheel on Python 3.8 to avoid a DuckDB source build.
@@ -149,17 +135,62 @@ jobs:
           fail_ci_if_error: true
 
   build:
+    if: *test-code
     runs-on: ubuntu-latest
+    outputs:
+      skip_macos: ${{ steps.scope.outputs.skip_macos }}
+      published: ${{ steps.pypi.outputs.published }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Determine macOS coverage from the base branch policy
+        if: github.event_name == 'pull_request'
+        id: scope
+        shell: bash
+        run: |
+          if git cat-file -e HEAD^1:scripts/macos_scope.py 2>/dev/null; then
+            git show HEAD^1:scripts/macos_scope.py | python -I -
+          fi
       - run: python -m pip install build twine 'readme_renderer[md]'
       - name: Use public README asset links in package metadata
         run: python scripts/check_readme.py --prepare
       - run: python -m build
       - run: python -m twine check --strict dist/*
+      - name: Check release version and publication status
+        if: inputs.check_pypi
+        id: pypi
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import runpy
+          import urllib.error
+          import urllib.request
+          import zipfile
+          from email.parser import BytesParser
+          from pathlib import Path
+
+          version = runpy.run_path("noweda/_version.py")["__version__"]
+          wheel, = Path("dist").glob("*.whl")
+          with zipfile.ZipFile(wheel) as archive:
+              metadata, = [n for n in archive.namelist() if n.endswith(".dist-info/METADATA")]
+              assert BytesParser().parsebytes(archive.read(metadata))["Version"] == version
+          try:
+              with urllib.request.urlopen(f"https://pypi.org/pypi/noweda/{version}/json", timeout=20) as response:
+                  json.load(response)
+              published = True
+          except urllib.error.HTTPError as exc:
+              if exc.code != 404:
+                  raise
+              published = False
+          with open(os.environ["GITHUB_OUTPUT"], "a") as handle:
+              print(f"published={str(published).lower()}", file=handle)
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: distributions
@@ -175,6 +206,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - run: python -m pip install 'readme_renderer[md]' 'mkdocs<2' mkdocs-material mkdocs-autorefs
       - name: Verify metadata badges
         run: python scripts/generate_badges.py --check
@@ -198,6 +231,7 @@ jobs:
           python "$GITHUB_WORKSPACE/scripts/check_quickstart.py"
 
   browser-demo:
+    if: *test-code
     name: Browser demo (${{ matrix.browser }})
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -212,6 +246,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+          cache: pip
+          cache-dependency-path: browser_tests/requirements.txt
       - name: Install docs and browser test dependencies
         run: python -m pip install 'mkdocs<2' mkdocs-material mkdocs-autorefs -r browser_tests/requirements.txt
       - name: Install test browser
@@ -232,7 +268,7 @@ jobs:
 
   windows-smoke:
     name: Windows wheel and notebook smoke test
-    if: github.event_name == 'pull_request'
+    if: needs.build.outputs.published != 'true'
     needs: build
     runs-on: windows-latest
     timeout-minutes: 15
@@ -288,8 +324,8 @@ jobs:
 
   macos-smoke:
     name: macOS wheel and notebook smoke test
-    if: github.event_name == 'pull_request' && needs.pr-requirements.outputs.docs_only != 'true'
-    needs: [build, pr-requirements]
+    if: needs.build.outputs.published != 'true' && needs.build.outputs.skip_macos != 'true'
+    needs: build
     runs-on: macos-26
     timeout-minutes: 15
     steps:
@@ -297,6 +333,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - uses: actions/download-artifact@v4
         with:
           name: distributions
@@ -313,7 +351,7 @@ jobs:
 
   dependency-review:
     name: PR dependency review
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && (github.event.action != 'edited' || github.event.changes.base != null)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
@@ -321,14 +359,21 @@ jobs:
           fail-on-severity: high
 
   pr-check:
-    name: PR CI
-    if: ${{ always() && github.event_name == 'pull_request' }}
-    needs: [pr-requirements, lint, test, build, docs-and-linux-smoke, browser-demo, windows-smoke, macos-smoke, dependency-review]
+    # A skipped metadata job must never replace the required code check.
+    name: >-
+      ${{ github.event_name != 'pull_request' && 'Verify platform checks' ||
+          github.event.action == 'edited' && github.event.changes.base == null && 'Metadata only' || 'PR CI' }}
+    if: always() && (github.event.action != 'edited' || github.event.changes.base != null)
+    outputs:
+      publish: ${{ steps.gate.outputs.publish }}
+    needs: [lint, test, build, docs-and-linux-smoke, browser-demo, windows-smoke, macos-smoke, dependency-review]
     runs-on: ubuntu-latest
     steps:
       - name: Verify required jobs passed
+        id: gate
+        shell: bash
         env:
-          REQUIREMENTS_RESULT: ${{ needs.pr-requirements.result }}
+          EVENT: ${{ github.event_name }}
           LINT_RESULT: ${{ needs.lint.result }}
           TEST_RESULT: ${{ needs.test.result }}
           BUILD_RESULT: ${{ needs.build.result }}
@@ -336,18 +381,25 @@ jobs:
           BROWSER_RESULT: ${{ needs.browser-demo.result }}
           WINDOWS_RESULT: ${{ needs.windows-smoke.result }}
           MACOS_RESULT: ${{ needs.macos-smoke.result }}
-          DOCS_ONLY: ${{ needs.pr-requirements.outputs.docs_only }}
+          SKIP_MACOS: ${{ needs.build.outputs.skip_macos }}
+          PUBLISHED: ${{ needs.build.outputs.published }}
           DEPENDENCY_RESULT: ${{ needs.dependency-review.result }}
         run: |
-          for job in REQUIREMENTS_RESULT LINT_RESULT TEST_RESULT BUILD_RESULT DOCS_AND_LINUX_RESULT BROWSER_RESULT WINDOWS_RESULT DEPENDENCY_RESULT; do
+          required=(LINT_RESULT TEST_RESULT BUILD_RESULT DOCS_AND_LINUX_RESULT BROWSER_RESULT)
+          if [[ "$EVENT" == pull_request ]]; then
+            required+=(DEPENDENCY_RESULT WINDOWS_RESULT)
+            if [[ "$SKIP_MACOS" != true || "$MACOS_RESULT" != skipped ]]; then
+              required+=(MACOS_RESULT)
+            fi
+          elif [[ "$PUBLISHED" != true ]]; then
+            required+=(WINDOWS_RESULT MACOS_RESULT)
+          fi
+          for job in "${required[@]}"; do
             if [ "${!job}" != success ]; then
               echo "::error::$job finished with ${!job}. See the job log for details."
               exit 1
             fi
           done
-          if [[ "$MACOS_RESULT" == skipped && "$DOCS_ONLY" == true ]]; then
-            echo "macOS smoke test skipped for documentation-only changes."
-          elif [[ "$MACOS_RESULT" != success ]]; then
-            echo "::error::MACOS_RESULT finished with $MACOS_RESULT. See the job log for details."
-            exit 1
+          if [[ "$PUBLISHED" == false && "$EVENT" != pull_request ]]; then
+            echo 'publish=true' >> "$GITHUB_OUTPUT"
           fi

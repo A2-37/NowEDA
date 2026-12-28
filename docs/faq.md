@@ -295,7 +295,7 @@ issue or user impact when appropriate. See the
 [example PR description](https://github.com/NowDataLab/NowEDA/blob/main/CONTRIBUTING.md#example-pr-description).
 
 If **PR requirements** flags a missing detail, edit and save the PR
-description to rerun CI.
+description to rerun the checklist without restarting the code tests.
 
 **Q: How do I contribute a new plugin?**
 

@@ -1,0 +1,41 @@
+name: Validate pull request
+
+on:
+  pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - edited
+      - ready_for_review
+      - converted_to_draft
+      - labeled
+      - unlabeled
+      - assigned
+      - unassigned
+      - review_requested
+      - review_request_removed
+
+permissions:
+  contents: read
+
+concurrency:
+  group: noweda-checklist-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-requirements:
+    name: PR requirements
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check the PR against the base branch policy
+        run: |
+          git show HEAD^1:scripts/check_pr_requirements.py > "$RUNNER_TEMP/check_pr_requirements.py"
+          python "$RUNNER_TEMP/check_pr_requirements.py"

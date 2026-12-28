@@ -16,6 +16,9 @@ All notable changes to NowEDA are documented here.
   GitHub error details, and identify the NowEDA version in dependency audits.
 - The README shows total PyPI downloads beside the package version. CI checks
   all four badges, and the daily repository health check verifies their images.
+- Separate PR checklist edits from code tests, cache pip downloads, and
+  extend selective macOS testing to portable analysis and test changes.
+  Run all platforms nightly and before publishing a new version to PyPI.
 - Dependabot proposes weekly Python and GitHub Actions updates for review and
   runs them through the required PR checks.
 - Codecov shows coverage of changed Python lines on contributor PRs using the
