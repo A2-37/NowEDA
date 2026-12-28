@@ -15,8 +15,9 @@ NowEDA's core dependencies are installed automatically:
 | `pandas` | ≥ 1.3 | DataFrame engine |
 | `numpy` | ≥ 1.21 | Numeric computation |
 | `matplotlib` | ≥ 3.5 | Charts |
+| `fonttools` | ≥ 4.60.2 on Python 3.9+ | Font handling for Matplotlib |
 | `scipy` | ≥ 1.7 | Scientific routines for visual diagnostics |
-| `scikit-learn` | ≥ 1.0 | Fitted visual diagnostics |
+| `scikit-learn` | ≥ 1.0 on Python 3.8, ≥ 1.5 on Python 3.9+ | Fitted visual diagnostics |
 | `pyspark` | ≥ 3.4 | Spark execution path for large Parquet and ORC files in small mode |
 | `duckdb` | ≥ 1.1 | Disk-backed large-mode analytics |
 | `pyarrow` | ≥ 14 and < 26 | Columnar file support and interchange |
