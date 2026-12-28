@@ -6,6 +6,7 @@ All notable changes to NowEDA are documented here.
 
 ## Unreleased
 
+- PR CI skips the macOS smoke test when changes are limited to documentation.
 - Repository health issues link to failed jobs and steps, include recognized
   GitHub error details, and identify the NowEDA version in dependency audits.
 - The README shows total PyPI downloads beside the package version. CI checks

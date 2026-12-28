@@ -6,11 +6,15 @@ import re
 import subprocess
 from collections import Counter
 from functools import partial
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 CHANGELOG = "docs/changelog.md"
 VERSION_FILE = "noweda/_version.py"
 PACKAGE_FILES = {"pyproject.toml", "setup.py", "MANIFEST.in"}
+ROOT_DOCUMENTATION = {"README.md", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md"}
+DOCUMENTATION_EXTENSIONS = {".md", ".png", ".svg", ".jpg", ".jpeg", ".gif", ".webp"}
+# Git uses 000000 on the missing side of an addition or deletion.
+REGULAR_FILE_MODES = {"000000", "100644", "100755"}
 RELEASE_MAINTAINER_ID = 55808718  # GitHub account codewithdaniel1.
 DEPENDABOT_ID = 49699333  # GitHub account dependabot[bot].
 REQUIREMENTS_FILES = {"requirements-checks.txt", "requirements-quality.txt", "browser_tests/requirements.txt"}
@@ -32,6 +36,14 @@ ISSUE_REFERENCE = re.compile(
     re.IGNORECASE,
 )
 PLACEHOLDER_ANSWERS = {"", "n/a", "na", "tbd", "todo"}
+
+
+def is_documentation_only(changed_paths):
+    return bool(changed_paths) and all(
+        path in ROOT_DOCUMENTATION
+        or (path.startswith("docs/") and PurePosixPath(path).suffix.lower() in DOCUMENTATION_EXTENSIONS)
+        for path in changed_paths
+    )
 
 
 def sections(body):
@@ -221,9 +233,11 @@ def main():
     pull_request = event["pull_request"]
     # On pull_request, checkout uses GitHub's merge commit. Its first parent is the base.
     base = "HEAD^1"
-    changed_paths = subprocess.check_output(
-        ["git", "diff", "--name-only", "--no-renames", "-z", base, "HEAD"], text=True
+    raw_diff = subprocess.check_output(
+        ["git", "diff", "--raw", "--no-renames", "-z", base, "HEAD"], text=True
     ).split("\0")[:-1]
+    # With rename detection disabled, raw diff records alternate metadata and path.
+    changed_paths = raw_diff[1::2]
     errors = check_release_ownership(pull_request, changed_paths)
     if is_dependabot_update(pull_request):
         errors.extend(check_dependabot_changes(base, changed_paths))
@@ -235,6 +249,15 @@ def main():
         print(f"::error::{error}")
     if not errors:
         print(success)
+        output_file = os.environ.get("GITHUB_OUTPUT")
+        if output_file:
+            docs_only = is_documentation_only(changed_paths) and all(
+                mode in REGULAR_FILE_MODES
+                for metadata in raw_diff[::2]
+                for mode in metadata[1:].split(maxsplit=2)[:2]
+            )
+            with Path(output_file).open("a", encoding="utf-8") as output:
+                print(f"docs_only={str(docs_only).lower()}", file=output)
     return bool(errors)
 
 
