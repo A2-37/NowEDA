@@ -1,7 +1,7 @@
 # Tested dependency versions for NowEDA 0.3.6
 
 This page records the 0.3.6 compatibility audit. The [installation guide](installation.md)
-tracks dependency requirements and compatibility fixes for the next release.
+lists the requirements for NowEDA 0.3.7, which limits PyArrow to versions below 26.
 
 Use this table to reproduce a tested setup or compare it with an installation that behaves differently. Each row records one set of versions tested together. Windows coverage in this snapshot is limited to the Python 3.11 wheel, CLI, and notebook smoke tests.
 

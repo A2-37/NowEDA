@@ -14,7 +14,8 @@ BOOTSTRAP_PACKAGES = {"pip", "setuptools", "wheel"}
 GITHUB_ADVISORY = re.compile(r"GHSA(?:-[a-z0-9]{4}){3}")
 FAILURE_CONCLUSIONS = {"failure", "timed_out"}
 CHECK_JOBS = {
-    "source-ci": re.compile(r"Test and build main / .+"),
+    "macos-smoke": re.compile(r"Test and build main / macOS wheel and notebook smoke test"),
+    "source-ci": re.compile(r"Test and build main / (?!Verify platform checks$).+"),
     "python-compatibility": re.compile(r"Python \d+(?:\.\d+)+ compatibility smoke test"),
     "pypi-smoke": re.compile(r"Smoke-test the published PyPI package"),
     "published-docs": re.compile(r"Check the published docs"),
@@ -180,10 +181,12 @@ def run_failure_details(repository, run_id, attempt, run_url):
     groups = {}
     for page in pages:
         for job in page["jobs"]:
-            if job["conclusion"] not in FAILURE_CONCLUSIONS:
-                continue
             group = next((key for key, name in CHECK_JOBS.items() if name.fullmatch(job["name"])), None)
             if group is None:
+                continue
+            # A queued macOS runner can time out before even the first step.
+            cancelled_mac = group == "macos-smoke" and job["conclusion"] == "cancelled"
+            if job["conclusion"] not in FAILURE_CONCLUSIONS and not cancelled_mac:
                 continue
             job_url = f"{run_url}/job/{int(job['id'])}"
             result = job["conclusion"].replace("_", " ")
@@ -209,6 +212,17 @@ def add_run_evidence(findings, repository, run_id, attempt, run_url):
     failure_details = run_failure_details(repository, run_id, attempt, run_url)
     output = []
     for finding, group in zip(findings, groups):
+        if group == "source-ci" and "macos-smoke" in failure_details:
+            # Do not bury a new macOS failure under an existing Linux issue.
+            details = "\n".join(failure_details["macos-smoke"])
+            output.append(Finding(
+                "macos-smoke", "[Repo health] macOS wheel and notebook check failed",
+                "The macOS check on main did not complete successfully. "
+                "Review the runner and failed steps before diagnosing a package problem."
+                f"\n\n### Failed jobs\n\n{details}",
+            ))
+            if group not in failure_details:
+                continue
         if group in failure_details:
             details = "\n".join(failure_details[group])
             finding = replace(finding, details=f"{finding.details}\n\n### Failed jobs\n\n{details}")

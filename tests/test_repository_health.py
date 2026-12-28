@@ -195,3 +195,23 @@ def test_reporter_matches_open_issues_by_title_or_marker_and_creates_new_issue_o
     assert title == new.title
     assert new.marker in body
     assert "`abc123`" in body and "https://example.org/run" in body
+
+
+@pytest.mark.parametrize("also_failed", [False, True])
+@pytest.mark.parametrize("conclusion", ["failure", "timed_out", "cancelled"])
+def test_macos_issue_is_separate_from_other_ci_failures(monkeypatch, also_failed, conclusion):
+    jobs = [
+        {"id": 10, "name": "Test and build main / macOS wheel and notebook smoke test",
+         "conclusion": conclusion, "labels": ["macos-26"]},
+        {"id": 11, "name": "Test and build main / Verify platform checks", "conclusion": "failure"},
+        {"id": 12, "name": "Test and build main / build",
+         "conclusion": "failure" if also_failed else "success"},
+    ]
+    monkeypatch.setattr(health, "evidence_pages", lambda endpoint: [{"jobs": jobs}])
+    findings = health.findings_for_run("failure", "success", "success", "success", [])
+    results = health.add_run_evidence(findings, "NowDataLab/NowEDA", "1", "1", "https://example.org/run")
+    assert [item.key for item in results] == (["macos-smoke", "source-ci"] if also_failed else ["macos-smoke"])
+    assert "/job/10" in results[0].details and "macos-26" in results[0].details
+    assert all("/job/11" not in item.details for item in results)
+    if also_failed:
+        assert "/job/12" in results[1].details and "/job/10" not in results[1].details

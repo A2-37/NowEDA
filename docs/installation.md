@@ -25,7 +25,7 @@ NowEDA's core dependencies are installed automatically:
 
 See the [tested dependency versions](dependency-compatibility.md) for exact
 combinations that passed compatibility checks with NowEDA 0.3.6.
-The upcoming release limits PyArrow to versions below 26 because
+NowEDA 0.3.7 limits PyArrow to versions below 26 because
 [PyArrow 26 requires NumPy 2 when NumPy is installed](https://arrow.apache.org/blog/2026/10/08/26.0.0-release/).
 NowEDA still supports environments using NumPy 1.
 

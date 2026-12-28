@@ -4,9 +4,7 @@ All notable changes to NowEDA are documented here.
 
 ---
 
-## Unreleased
-
-- PR CI skips the macOS smoke test when changes are limited to documentation.
+## [0.3.7]
 - Keep PyArrow below 26 while NowEDA supports NumPy 1, and add CI coverage for
   pandas 2.1 with NumPy 1 and for pandas 3.0.6.
 - Preserve row pairing in categorical diagnostics when index labels repeat.
@@ -16,6 +14,9 @@ All notable changes to NowEDA are documented here.
   GitHub error details, and identify the NowEDA version in dependency audits.
 - The README shows total PyPI downloads beside the package version. CI checks
   all four badges, and the daily repository health check verifies their images.
+- Separate PR checklist edits from code tests, cache pip downloads, and
+  defer macOS checks for selected documentation, analysis, and test changes.
+  Run all platforms nightly and before publishing a new version to PyPI.
 - Dependabot proposes weekly Python and GitHub Actions updates for review and
   runs them through the required PR checks.
 - Codecov shows coverage of changed Python lines on contributor PRs using the
