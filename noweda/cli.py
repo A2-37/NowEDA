@@ -1,5 +1,6 @@
 import argparse
 import sys
+from pathlib import Path
 
 from noweda import read_eda
 from noweda.dtypes import is_textual
@@ -26,6 +27,21 @@ def _score_color(val, low=40, mid=70):
     return str(val)
 
 
+def _check_paths(parser, args):
+    paths = {}
+    for name, value in (("input", args.file), ("--html", args.html), ("--json", args.json)):
+        if value is None:
+            continue
+        try:
+            path = Path(value).resolve()
+            for other, previous in paths.items():
+                if path == previous or (path.exists() and previous.exists() and path.samefile(previous)):
+                    parser.error(f"{name} and {other} refer to the same file. Choose separate output paths.")
+        except (OSError, RuntimeError) as error:
+            parser.error(f"Cannot verify {name} path {value!r}: {error}")
+        paths[name] = path
+
+
 def main():
     # Keep the console usable when a redirected stream uses a legacy code page.
     if getattr(sys.stdout, "errors", None) == "strict" and hasattr(sys.stdout, "reconfigure"):
@@ -42,7 +58,7 @@ def main():
             "  noweda data.csv.gz --mode large --sample 5000 --html report.html\n"
         ),
     )
-    parser.add_argument("file", help="Path to the dataset file")
+    parser.add_argument("file", help="Dataset path. Only load pickle and HDF5 files from trusted sources.")
     parser.add_argument("--mode", choices=("small", "large"), default="small",
                         help="Load into pandas (default) or analyze a disk-backed file")
     parser.add_argument("--sample", type=int, metavar="ROWS",
@@ -51,6 +67,7 @@ def main():
     parser.add_argument("--json", help="Export JSON report to this path", default=None)
 
     args = parser.parse_args()
+    _check_paths(parser, args)
     if args.sample is not None:
         if args.sample <= 0:
             parser.error("--sample must be a positive integer")
@@ -74,6 +91,15 @@ def main():
         else:
             df = data
             report = df.noweda.report()
+    except SyntaxError as error:
+        # lxml is only required for XML here. Keep unrelated SyntaxErrors visible.
+        if not args.file.lower().endswith(".xml"):
+            raise
+        from lxml.etree import XMLSyntaxError
+        if not isinstance(error, XMLSyntaxError):
+            raise
+        line, column = error.position
+        parser.exit(2, f"noweda: Invalid XML in {args.file!r} at line {line}, column {column}: {error.msg}\n")
     except FileNotFoundError as error:
         parser.exit(2, f"noweda: {error}. Check the path or run the command from the file's folder.\n")
     except input_errors as error:
