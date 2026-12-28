@@ -157,10 +157,14 @@ Linux, Windows, and macOS, and checks the installed quick starts and tutorial
 on Python 3.9, 3.10, and 3.12. A macOS failure gets its own issue when GitHub
 makes job details available.
 
-The PyPI workflow verifies the wheel version on `main`. If PyPI already has
-that version, it skips the Windows and macOS jobs and the upload. New releases
-must pass all three platform checks before the tested distributions can be
-published.
+Manual documentation and package runs validate any selected branch.
+Only `main` can deploy the docs or publish a package. When PyPI already
+lists both expected distribution filenames, the release workflow skips
+Windows, macOS and upload. A new release must pass all three platform checks.
+
+If a release is incomplete, the workflow stops and lists missing files.
+Verify the original build and its checks, upload only the missing artifacts
+from that build, then rerun the workflow to confirm both files are present.
 
 The workflow opens a `[Repo health]` issue for each failed check or public
 advisory. An open issue covers repeat findings until it is closed. Failure
