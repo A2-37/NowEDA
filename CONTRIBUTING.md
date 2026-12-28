@@ -83,9 +83,10 @@ reviews and merges each update.
 
 New issues get `needs-triage`. The bug report form adds `bug`, and its
 area dropdown can add a label such as `area: io` or `area: charts`.
-New and updated PRs get labels from their changed paths using
-[the PR label rules](.github/labeler.yml). Existing labels stay in place when
-the files change, so maintainers can still adjust them during review.
+The [label workflow](.github/workflows/label-contributions.yml) checks open PRs
+twice an hour and adds labels from [the changed-file rules](.github/labeler.yml).
+Existing labels stay in place. Maintainers can run **Actions → Label
+contributions → Run workflow** on `main` for an immediate refresh.
 
 ## Example PR description
 
