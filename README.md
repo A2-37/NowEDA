@@ -74,6 +74,8 @@ for the active kernel.
 Run the same four-row orders example that opens in the browser demo.
 Importing `noweda` makes these methods available on your pandas DataFrames.
 
+**Input**
+
 ```python
 import pandas as pd
 import noweda
@@ -86,12 +88,12 @@ df = pd.DataFrame({
 df.stats_eda()
 ```
 
-The **Findings to review** section starts with these two checks.
+**Output** · **Findings to review**
 
-```text
-• 1 repeated row (25.0% of rows). Confirm they are duplicate records before removing them.
-• 'total' is missing in 1 of 4 rows (25.0%). Check why the values are missing before filling or dropping them.
-```
+| Finding | Result |
+| --- | --- |
+| Repeated rows | 1 of 4 (25.0%) |
+| Missing `total` values | 1 of 4 (25.0%) |
 
 Check whether order 102 was counted twice and look up the missing total for
 order 103 before calculating revenue.
@@ -103,12 +105,16 @@ customer dataset as `customers.csv` beside your notebook or script. In this
 dataset, `churned` records whether a customer left.
 [Download customers.csv](https://raw.githubusercontent.com/NowDataLab/NowEDA/main/examples/customers.csv)
 
+**Input**
+
 ```python
 from noweda import read_eda
 
 customers = read_eda("customers.csv").drop_duplicates()
 customers[["transaction_count", "churned"]].viz_eda(target="churned", max_plots=2)
 ```
+
+**Output**
 
 The class-count chart shows 3,769 customers stayed and 1,206 left. The fitted
 curve below estimates a higher chance of churn among customers with fewer
@@ -126,29 +132,27 @@ View the full-size chart in [light mode](https://nowdatalab.github.io/NowEDA/ass
 Use `customers` from step 2. Give NowEDA the outcome and the two features
 you want to evaluate.
 
+**Input**
+
 ```python
 model_data = customers[["transaction_count", "satisfaction_score", "churned"]]
 model_data.ml_eda(target="churned")
 ```
 
-```text
-Problem type: classification
-Subtype: binary
-Target: 'churned'
-Usable labels: 4,975 of 4,975
+**Output**
 
-Review before modeling:
-  • Class counts differ by more than 2:1; use stratified splits and class-aware metrics.
+| Model check | Result |
+| --- | --- |
+| Problem type | Binary classification |
+| Target | `churned` |
+| Usable labels | 4,975 of 4,975 |
+| Top candidate | Logistic Regression |
+| Estimated fit | 7.2/10 |
 
-Candidate methods (ranked by estimated fit)
-
-  Logistic Regression
-    Estimated fit: 7.2/10
-```
-
-Logistic regression gives you a baseline to measure. Keep customers who left
-and customers who stayed represented in both your training and test sets,
-then use a metric such as balanced accuracy to compare model performance.
+Logistic regression gives you a baseline to measure. The class counts differ
+by more than 2:1. Use a stratified split to keep both outcomes represented in
+your training and test sets, then compare models using a metric such as
+balanced accuracy.
 [Walk through the pre-modeling checks](https://nowdatalab.github.io/NowEDA/examples/before-modeling/)
 
 ## Use NowEDA on your own data
