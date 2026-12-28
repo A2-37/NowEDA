@@ -1,0 +1,46 @@
+{
+  "documentation": [
+    "README.md",
+    "CONTRIBUTING.md",
+    "CODE_OF_CONDUCT.md",
+    "mkdocs.yml",
+    "docs/**",
+    "overrides/**",
+    "*.ipynb"
+  ],
+  "tests": [
+    "tests/**",
+    "browser_tests/**"
+  ],
+  "ci": [
+    ".github/**",
+    "scripts/check_*.py",
+    "scripts/macos_scope.py"
+  ],
+  "area: io": [
+    "noweda/io.py",
+    "noweda/large.py"
+  ],
+  "area: analysis": [
+    "noweda/accessor.py",
+    "noweda/plugins/**",
+    "noweda/scoring/**",
+    "noweda/comparison.py",
+    "noweda/temporal_utils.py"
+  ],
+  "area: charts": [
+    "noweda/visualization.py"
+  ],
+  "area: ml": [
+    "noweda/ml_*.py"
+  ],
+  "area: reports": [
+    "noweda/cli.py",
+    "noweda/report/**"
+  ],
+  "area: setup": [
+    "pyproject.toml",
+    "MANIFEST.in",
+    "requirements-*.txt"
+  ]
+}

@@ -22,7 +22,8 @@ jobs:
 
   compatibility:
     name: Python ${{ matrix.python }} compatibility smoke test
-    runs-on: ubuntu-latest
+    # setup-python has no Python 3.9 build for Ubuntu 26.04.
+    runs-on: ${{ matrix.python == '3.9' && 'ubuntu-24.04' || 'ubuntu-latest' }}
     timeout-minutes: 12
     strategy:
       fail-fast: false
@@ -54,12 +55,13 @@ jobs:
 
   pypi:
     name: Smoke-test the published PyPI package
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
     outputs:
       smoke: ${{ steps.smoke.outcome }}
       installed_version: ${{ steps.smoke.outputs.installed_version }}
       advisories: ${{ steps.audit.outputs.advisories }}
+      legacy: ${{ steps.legacy.outputs.advisories }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -103,6 +105,28 @@ jobs:
           advisories=$(python "$GITHUB_WORKSPACE/scripts/repository_health.py" audit noweda-audit.json "$status")
           printf 'advisories=%s\n' "$advisories" >> "$GITHUB_OUTPUT"
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.8'
+      - name: Audit the same release on the oldest supported Python
+        id: legacy
+        working-directory: ${{ runner.temp }}
+        env:
+          VERSION: ${{ steps.smoke.outputs.installed_version }}
+          PIP_ONLY_BINARY: duckdb
+        run: |
+          python -m venv legacy-venv
+          legacy_python=legacy-venv/bin/python
+          "$legacy_python" -m pip install --disable-pip-version-check "noweda==$VERSION"
+          "$legacy_python" -m pip check
+          packages=$("$legacy_python" -c 'import sysconfig; print(sysconfig.get_path("purelib"))')
+          # Keep the scanner on Python 3.11 and scan only the legacy install.
+          status=0
+          audit-venv/bin/python -m pip_audit --strict --path "$packages" --format json \
+            --desc off --progress-spinner off --output legacy-audit.json || status=$?
+          advisories=$(audit-venv/bin/python "$GITHUB_WORKSPACE/scripts/repository_health.py" audit legacy-audit.json "$status")
+          printf 'advisories=%s\n' "$advisories" >> "$GITHUB_OUTPUT"
+
   docs:
     name: Check the published docs
     runs-on: ubuntu-latest
@@ -137,6 +161,7 @@ jobs:
       ${{ !cancelled() && github.repository == 'NowDataLab/NowEDA' && github.ref == 'refs/heads/main'
           && (needs.ci.result == 'failure' || needs.compatibility.result == 'failure'
               || needs.pypi.result == 'failure' || needs.docs.result == 'failure'
+              || (needs.pypi.outputs.legacy != '' && needs.pypi.outputs.legacy != '[]')
               || (needs.pypi.outputs.advisories != '' && needs.pypi.outputs.advisories != '[]')) }}
     needs: [ci, compatibility, pypi, docs]
     runs-on: ubuntu-latest
@@ -163,4 +188,5 @@ jobs:
           DOCS_RESULT: ${{ needs.docs.result }}
           AUDITED_NOWEDA_VERSION: ${{ needs.pypi.outputs.installed_version }}
           ADVISORIES: ${{ needs.pypi.outputs.advisories }}
+          LEGACY_ADVISORIES: ${{ needs.pypi.outputs.legacy }}
         run: python scripts/repository_health.py report

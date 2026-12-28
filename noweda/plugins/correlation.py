@@ -1,3 +1,5 @@
+import pandas as pd
+
 from .base import BasePlugin
 
 class CorrelationPlugin(BasePlugin):
@@ -5,6 +7,9 @@ class CorrelationPlugin(BasePlugin):
 
     def run(self, df):
         numeric_df = df.select_dtypes(include="number", exclude="bool")
+        # DataFrame.corr() materializes a dense matrix of all input rows.
+        dense = [not isinstance(dtype, pd.SparseDtype) for dtype in numeric_df.dtypes]
+        numeric_df = numeric_df.iloc[:, dense]
         if numeric_df.empty:
             return {}
         return numeric_df.corr().to_dict()

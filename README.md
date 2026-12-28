@@ -112,6 +112,8 @@ transactions.
   <img src="./docs/assets/churn-chart-light.png" alt="NowEDA logistic chart showing a higher estimated chance of churn for customers with fewer transactions" />
 </picture>
 
+View the full-size chart in [light mode](https://nowdatalab.github.io/NowEDA/assets/churn-chart-light.png) or [dark mode](https://nowdatalab.github.io/NowEDA/assets/churn-chart-dark.png).
+
 ### 3. `ml_eda()` suggests a first model to test
 
 Use `customers` from step 2. Give NowEDA the outcome and the two features
