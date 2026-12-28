@@ -2,15 +2,22 @@
 
 import argparse
 from html import escape
+from html.parser import HTMLParser
 from pathlib import Path
 import re
 import subprocess
-from urllib.parse import urljoin
+from urllib.parse import unquote, urljoin, urlsplit
 from xml.etree import ElementTree
 
 
 ROOT = Path(__file__).resolve().parents[1]
-RAW_REPOSITORY = "https://raw.githubusercontent.com/NowDataLab/NowEDA/main/"
+REPOSITORY_FILES = "https://raw.githubusercontent.com/NowDataLab/NowEDA/"
+RAW_REPOSITORY = f"{REPOSITORY_FILES}main/"
+DOCS_ASSETS = "https://nowdatalab.github.io/NowEDA/assets/"
+LOCAL_ASSET = r"(?:\./)?((?:docs/assets|assets|examples)/)"
+ASSET_LINK = re.compile(r"""(\]\(|\b(?:src|href)\s*=\s*['"])""" + LOCAL_ASSET, re.IGNORECASE)
+SRCSET = re.compile(r"""(\bsrcset\s*=\s*)(['"])(.*?)\2""", re.IGNORECASE | re.DOTALL)
+SRCSET_CANDIDATE = re.compile(r"^(\s*)" + LOCAL_ASSET)
 DOWNLOADS_COLOR = "7858b2"
 DOWNLOADS_IMAGE = f"https://img.shields.io/pepy/dt/noweda?color={DOWNLOADS_COLOR}"
 README_BADGES = (
@@ -23,23 +30,101 @@ README_BADGES = (
     ("license", f"{RAW_REPOSITORY}docs/assets/package-license.svg",
      "https://github.com/NowDataLab/NowEDA/blob/main/LICENSE", "Package license"),
 )
+README_IMAGES = (
+    "noweda-wordmark-fallback.svg",
+    "readme-report-preview-light.png",
+    "churn-chart-light.png",
+    *(src.rsplit("/", 1)[-1] for _, src, _, _ in README_BADGES if src.startswith(RAW_REPOSITORY)),
+)
 SVG_NAMESPACE = "{http://www.w3.org/2000/svg}"
 
 
-def use_public_links(text):
-    text = text.replace("](./assets/", f"]({RAW_REPOSITORY}assets/")
-    for attribute in ("src", "srcset"):
-        text = text.replace(f'{attribute}="./docs/assets/', f'{attribute}="{RAW_REPOSITORY}docs/assets/')
-    return text
+def use_public_links(text, asset_root=RAW_REPOSITORY):
+    def pin_path(match):
+        return f"{match[1]}{asset_root}{match[2]}"
+
+    def pin_srcset(match):
+        paths = ",".join(SRCSET_CANDIDATE.sub(pin_path, candidate) for candidate in match[3].split(","))
+        return f"{match[1]}{match[2]}{paths}{match[2]}"
+
+    text = text.replace(RAW_REPOSITORY, asset_root)
+    text = text.replace(DOCS_ASSETS, f"{asset_root}docs/assets/")
+    return SRCSET.sub(pin_srcset, ASSET_LINK.sub(pin_path, text))
 
 
-def check_readme_badges(html):
-    paragraphs = re.findall(r"<p\b[^>]*>(.*?)</p>", use_public_links(html), flags=re.DOTALL)
-    sources = [src for _, src, _, _ in README_BADGES]
+def release_assets():
+    revision = subprocess.check_output(
+        ["git", "rev-parse", "--verify", "HEAD^{commit}"], cwd=ROOT, text=True,
+    ).strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise ValueError("The PyPI README needs a full Git commit SHA.")
+    tracked = subprocess.check_output(
+        ["git", "ls-tree", "-rz", "--name-only", revision], cwd=ROOT, text=True,
+    ).split("\0")
+    return f"{REPOSITORY_FILES}{revision}/", set(tracked) - {""}
+
+
+class ReadmeAssets(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.urls = set()
+        self.images = set()
+
+    def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        if tag in {"img", "source"}:
+            if attributes.get("src"):
+                self.urls.add(attributes["src"])
+                if tag == "img":
+                    self.images.add(attributes["src"])
+            for candidate in (attributes.get("srcset") or "").split(","):
+                if candidate.strip():
+                    self.urls.add(candidate.split()[0])
+            if tag == "img" and not (attributes.get("src") or attributes.get("srcset")):
+                self.urls.add("")
+        elif tag == "a" and (attributes.get("href") or "").startswith((REPOSITORY_FILES, DOCS_ASSETS)):
+            self.urls.add(attributes["href"])
+
+
+def check_asset_urls(source, rendered, asset_root, tracked):
+    source_assets = ReadmeAssets()
+    rendered_assets = ReadmeAssets()
+    # PyPI can strip the picture sources. Check those as well as rendered Markdown images.
+    source_assets.feed(source)
+    rendered_assets.feed(rendered)
+    for url in sorted((source_assets.urls | rendered_assets.urls) - {DOWNLOADS_IMAGE}):
+        if not url.startswith(asset_root):
+            raise ValueError(f"PyPI README asset must use the release commit URL: {url!r}")
+        relative = unquote(urlsplit(url[len(asset_root):]).path)
+        if relative not in tracked:
+            raise ValueError(f"PyPI README asset is missing from the release commit: {relative!r}")
+    return rendered_assets.images
+
+
+def check_required_images(images, asset_root):
+    missing = [name for name in README_IMAGES if f"{asset_root}docs/assets/{name}" not in images]
+    if missing:
+        raise ValueError(f"Missing required PyPI README images: {', '.join(missing)}.")
+
+
+def render_pypi_readme(text, asset_root, tracked):
+    from readme_renderer.markdown import render
+
+    html = render(text)
+    assert html is not None, "Could not render the README as PyPI Markdown"
+    images = check_asset_urls(text, html, asset_root, tracked)
+    check_required_images(images, asset_root)
+    check_readme_badges(html, asset_root)
+    return html
+
+
+def check_readme_badges(html, asset_root=RAW_REPOSITORY):
+    paragraphs = re.findall(r"<p\b[^>]*>(.*?)</p>", use_public_links(html, asset_root), flags=re.DOTALL)
+    sources = [src.replace(RAW_REPOSITORY, asset_root) for _, src, _, _ in README_BADGES]
     badge_row = next((paragraph for paragraph in paragraphs if any(src in paragraph for src in sources)), "")
     badges = re.findall(r"<a\b([^>]*)>\s*<img\b([^>]*)>\s*</a>", badge_row)
     assert len(badges) == len(README_BADGES), "Keep the four badges together in the README badge row."
-    for (link, image), (label, src, href, alt) in zip(badges, README_BADGES):
+    for (link, image), (label, _, href, alt), src in zip(badges, README_BADGES, sources):
         assert f' src="{src}"' in image, f"Invalid image or position for the {label} badge."
         assert f' href="{href}"' in link, f"Invalid link for the {label} badge."
         assert f' alt="{alt}"' in image, f"Invalid alternative text for the {label} badge."
@@ -68,22 +153,10 @@ def check_badge_svg(label, svg):
     )
 
 
-def check_readme(text, site, site_url):
-    from generate_badges import badge_contents
-    from readme_renderer.markdown import render
-
-    html = render(text)
-    assert html is not None, "Could not render the README as PyPI Markdown"
-    images = (
-        "noweda-wordmark-fallback.svg",
-        "readme-report-preview-light.png",
-        "churn-chart-light.png",
-        *badge_contents(ROOT),
-    )
-    for image in images:
-        assert f'src="{RAW_REPOSITORY}docs/assets/{image}"' in html, image
+def check_readme(text, site, site_url, asset_root, tracked):
+    html = render_pypi_readme(text, asset_root, tracked)
+    for image in README_IMAGES:
         assert (site / "assets" / image).is_file(), image
-    check_readme_badges(html)
     for page in ("tutorials", "examples/basic-eda", "try-noweda"):
         assert f'href="{urljoin(site_url, f"{page}/")}"' in html, page
         assert (site / page / "index.html").is_file(), page
@@ -113,7 +186,10 @@ def main():
     args = parser.parse_args()
     text = args.readme.read_text(encoding="utf-8")
     if args.prepare:
-        args.readme.write_text(use_public_links(text), encoding="utf-8")
+        asset_root, tracked = release_assets()
+        prepared = use_public_links(text, asset_root)
+        render_pypi_readme(prepared, asset_root, tracked)
+        args.readme.write_text(prepared, encoding="utf-8")
     elif args.live_badges:
         check_readme_badges(text)
         for label, src, _, _ in README_BADGES:
@@ -128,7 +204,7 @@ def main():
         from mkdocs.config import load_config
 
         config = load_config(config_file=str(ROOT / "mkdocs.yml"))
-        check_readme(text, args.site_dir or Path(config.site_dir), config.site_url)
+        check_readme(text, args.site_dir or Path(config.site_dir), config.site_url, *release_assets())
         print("Verified the PyPI README images, links, and formatting.")
 
 

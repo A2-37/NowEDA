@@ -1,15 +1,17 @@
 """Fail closed on an incomplete release before any upload is attempted."""
 from email.parser import BytesParser
+from functools import partial
 import json
 import os
 from pathlib import Path
 import runpy
+from tarfile import open as open_tar
 from urllib.error import HTTPError
 from urllib.request import urlopen
 from zipfile import ZipFile
 
 
-def checked_files(dist, version):
+def checked_files(dist, version, check_description=None):
     wheel, = dist.glob("*.whl")
     source, = dist.glob("*.tar.gz")
     if not wheel.name.startswith(f"noweda-{version}-") or source.name != f"noweda-{version}.tar.gz":
@@ -19,6 +21,16 @@ def checked_files(dist, version):
         message = BytesParser().parsebytes(archive.read(metadata))
         if message["Version"] != version or (message["Name"] or "").lower() != "noweda":
             raise ValueError(f"Wheel metadata does not match NowEDA {version}.")
+        if check_description:
+            check_description(message.get_payload(decode=True).decode("utf-8"))
+    if check_description:
+        with open_tar(source, "r:gz") as archive:
+            source_root = f"noweda-{version}"
+            with archive.extractfile(f"{source_root}/PKG-INFO") as metadata:
+                message = BytesParser().parse(metadata)
+                check_description(message.get_payload(decode=True).decode("utf-8"))
+            with archive.extractfile(f"{source_root}/README.md") as readme:
+                check_description(readme.read().decode("utf-8"))
     return {wheel.name, source.name}
 
 
@@ -42,7 +54,12 @@ def already_published(version, expected):
 
 
 if __name__ == "__main__":
+    from check_readme import release_assets, render_pypi_readme
+
     version = runpy.run_path("noweda/_version.py")["__version__"]
-    published = already_published(version, checked_files(Path("dist"), version))
+    asset_root, tracked = release_assets()
+    check_description = partial(render_pypi_readme, asset_root=asset_root, tracked=tracked)
+    expected = checked_files(Path("dist"), version, check_description)
+    published = already_published(version, expected)
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
         print(f"published={str(published).lower()}", file=handle)

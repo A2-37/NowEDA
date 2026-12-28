@@ -1,17 +1,28 @@
 import io
 import json
 from pathlib import Path
+import tarfile
 from urllib.error import HTTPError
 from zipfile import ZipFile
 
 import pytest
 
 from scripts import check_release
+from scripts.check_readme import RAW_REPOSITORY, REPOSITORY_FILES, check_asset_urls
 
 
 WHEEL = "noweda-1.0-py3-none-any.whl"
 SOURCE = "noweda-1.0.tar.gz"
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
+
+
+def test_ci_prepares_readme_before_building_and_checks_before_upload():
+    workflow = (WORKFLOWS / "ci.yml").read_text()
+    build = workflow.split("\n  build:\n", 1)[1].split("\n  docs-and-linux-smoke:\n", 1)[0]
+    assert build.index("python scripts/check_readme.py --prepare") < build.index("run: python -m build")
+    assert build.index("run: python -m twine check") < build.index("run: python scripts/check_release.py")
+    assert build.index("run: python scripts/check_release.py") < build.index("uses: actions/upload-artifact@")
+    assert "if: inputs.check_pypi" in build
 
 
 def test_checked_artifacts(tmp_path):
@@ -21,6 +32,40 @@ def test_checked_artifacts(tmp_path):
     assert check_release.checked_files(tmp_path, "1.0") == {WHEEL, SOURCE}
     with pytest.raises(ValueError, match="filenames"):
         check_release.checked_files(tmp_path, "1.1")
+
+
+@pytest.mark.parametrize("mutable_in", [None, "wheel", "sdist metadata", "sdist README"])
+def test_release_checks_the_readme_in_each_artifact(tmp_path, mutable_in):
+    pinned = f"{REPOSITORY_FILES}{'a' * 40}/"
+
+    def description(artifact):
+        root = RAW_REPOSITORY if artifact == mutable_in else pinned
+        return f'<img src="{root}docs/assets/logo.svg">'
+
+    with ZipFile(tmp_path / WHEEL, "w") as archive:
+        archive.writestr(
+            "noweda-1.0.dist-info/METADATA",
+            f"Name: noweda\nVersion: 1.0\n\n{description('wheel')}",
+        )
+    with tarfile.open(tmp_path / SOURCE, "w:gz") as archive:
+        files = {
+            "PKG-INFO": f"Name: noweda\nVersion: 1.0\n\n{description('sdist metadata')}",
+            "README.md": description("sdist README"),
+        }
+        for name, content in files.items():
+            payload = content.encode("utf-8")
+            member = tarfile.TarInfo(f"noweda-1.0/{name}")
+            member.size = len(payload)
+            archive.addfile(member, io.BytesIO(payload))
+
+    def validate(text):
+        check_asset_urls(text, "", pinned, {"docs/assets/logo.svg"})
+
+    if mutable_in:
+        with pytest.raises(ValueError, match="must use the release commit"):
+            check_release.checked_files(tmp_path, "1.0", validate)
+    else:
+        assert check_release.checked_files(tmp_path, "1.0", validate) == {WHEEL, SOURCE}
 
 
 @pytest.mark.parametrize("files", [[], [SOURCE], [WHEEL], [SOURCE, "other.whl"], [WHEEL, SOURCE]])
