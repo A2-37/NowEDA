@@ -200,8 +200,9 @@ analysis modules, macOS runs in the nightly checks. Changes to dependencies,
 packaging, versions, file handling, notebooks, or the executable beginner
 tutorial still require macOS before merge. Unrecognized paths also require
 macOS. The [file list](scripts/macos_scope.py) comes from the PR's base branch.
-PR smoke tests use the GitHub-hosted `macos-26-intel` runner. Nightly and
-release smoke tests use Apple Silicon on `macos-26`.
+PRs, manual workflow runs, and new-release checks use the GitHub-hosted
+`macos-26-intel` runner. Scheduled repository health checks use Apple Silicon
+on `macos-26`.
 
 The browser demo runs in Chromium, Firefox, and WebKit on code runs,
 releases, and nightly checks. One Linux job
