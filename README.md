@@ -69,22 +69,18 @@ for the active kernel.
 [Installation guide](https://nowdatalab.github.io/NowEDA/installation/)
 · [Tested dependency versions](https://nowdatalab.github.io/NowEDA/dependency-compatibility/)
 
-### 1. `stats_eda()` finds what to check first
+### 1. Analyze a CSV with `stats_eda()`
 
-Run the same four-row orders example that opens in the browser demo.
-Importing `noweda` makes these methods available on your pandas DataFrames.
+[Download the synthetic customers.csv](https://raw.githubusercontent.com/NowDataLab/NowEDA/main/examples/customers.csv)
+and save it beside your notebook or script to follow all three examples.
+**Use your own CSV** for this step by replacing `customers.csv` with your file path.
 
 **Input**
 
 ```python
-import pandas as pd
 import noweda
 
-df = pd.DataFrame({
-    "order_id": [101, 102, 102, 103],
-    "total": [18.0, 25.0, 25.0, None],
-    "channel": ["web", "store", "store", "web"],
-})
+df = noweda.read_eda("customers.csv")
 df.stats_eda()
 ```
 
@@ -92,26 +88,19 @@ df.stats_eda()
 
 | Finding | Result |
 | --- | --- |
-| Repeated rows | 1 of 4 (25.0%) |
-| Missing `total` values | 1 of 4 (25.0%) |
-
-Check whether order 102 was counted twice and look up the missing total for
-order 103 before calculating revenue.
+| Repeated rows | 25 of 5,000 (0.5%) |
+| Missing `last_login_timestamp` values | 264 of 5,000 (5.3%) |
 
 ### 2. `viz_eda()` shows how a feature relates to churn
 
-For the next two examples, save the beginner playground’s 5,000-row synthetic
-customer dataset as `customers.csv` beside your notebook or script. In this
-dataset, `churned` records whether a customer left.
-[Download customers.csv](https://raw.githubusercontent.com/NowDataLab/NowEDA/main/examples/customers.csv)
+Remove the repeated rows in the sample before plotting. The `churned` column
+records whether a customer left.
 
 **Input**
 
 ```python
-from noweda import read_eda
-
-customers = read_eda("customers.csv").drop_duplicates()
-customers[["transaction_count", "churned"]].viz_eda(target="churned", max_plots=2)
+df = df.drop_duplicates()
+df[["transaction_count", "churned"]].viz_eda(target="churned", max_plots=2)
 ```
 
 **Output**
@@ -129,13 +118,14 @@ View the full-size chart in [light mode](https://nowdatalab.github.io/NowEDA/ass
 
 ### 3. `ml_eda()` suggests a first model to test
 
-Use `customers` from step 2. Give NowEDA the outcome and the two features
+Use the cleaned `df` from step 2. Give NowEDA the outcome and the two features
 you want to evaluate.
 
 **Input**
 
 ```python
-model_data = customers[["transaction_count", "satisfaction_score", "churned"]]
+columns = ["transaction_count", "satisfaction_score", "churned"]
+model_data = df[columns]
 model_data.ml_eda(target="churned")
 ```
 
@@ -155,18 +145,7 @@ your training and test sets, then compare models using a metric such as
 balanced accuracy.
 [Walk through the pre-modeling checks](https://nowdatalab.github.io/NowEDA/examples/before-modeling/)
 
-## Use NowEDA on your own data
-
-**Use your own CSV** by replacing `your-file.csv` with its path. The same
-reader handles Excel and Parquet. For a DataFrame you already loaded, import
-`noweda` and run `df.stats_eda()`.
-
-```python
-from noweda import read_eda
-
-df = read_eda("your-file.csv")
-df.stats_eda()
-```
+## Export a report from your terminal
 
 To generate an HTML report and JSON results directly from a file, run this
 in your terminal. Review exported reports for sensitive information before
@@ -183,7 +162,7 @@ noweda your-file.csv --html report.html --json report.json
 - **Review possible personal information** with `df.pii_eda()`.
 - **Reuse findings** with `df.report_eda()` for a dictionary or
   `df.insights_table_eda()` for a pandas table.
-- **Analyze a large file** with `read_eda("data.csv", mode="large")`.
+- **Analyze a large file** with `noweda.read_eda("data.csv", mode="large")`.
   The file stays on disk, and NowEDA tells you how many rows it analyzed.
   [Supported formats and sampling](https://nowdatalab.github.io/NowEDA/user-guide/reading-data/)
 
@@ -199,4 +178,5 @@ noweda your-file.csv --html report.html --json report.json
 
 NowEDA is alpha software released under the MIT license.
 [Report an issue](https://github.com/NowDataLab/NowEDA/issues) ·
+[Contributing guide](https://github.com/NowDataLab/NowEDA/blob/main/CONTRIBUTING.md) ·
 [Code of Conduct](https://github.com/NowDataLab/NowEDA/blob/main/CODE_OF_CONDUCT.md)
