@@ -235,6 +235,15 @@ def test_legacy_and_default_advisories_share_one_issue_per_dependency():
     assert oldest.resolutions == (("3.8", "1.0"),)
 
 
+def test_advisory_link_alias_enrichment_does_not_report_old_details_again():
+    record = {"package": "example", "id": "CVE-2026-42", "github_id": None,
+              "version": "1.0", "fix_versions": ["1.1"]}
+    before, = health.dependency_findings([record], [], None)
+    after, = health.dependency_findings([dict(record, github_id="GHSA-abcd-1234-efgh")], [], None)
+    assert health.new_advisory_details(after.advisories, health.new_advisory_details(before.advisories, "")) == ""
+    assert health.new_advisory_details(before.advisories, health.new_advisory_details(after.advisories, "")) == ""
+
+
 def test_reporter_appends_new_details_and_opens_an_issue_for_a_new_dependency(monkeypatch):
     repo = "NowDataLab/NowEDA"
     already_known = health.DependencyAdvisory("CVE-2026-1", "CVE-2026-1", (("3.8", "1.0"),), ("1.1",))
@@ -250,9 +259,12 @@ def test_reporter_appends_new_details_and_opens_an_issue_for_a_new_dependency(mo
     )
     old = {"title": tracked.title, "number": 65, "state": "closed", "body": original,
            "user": {"login": "github-actions[bot]"}}
+    comments = [{"body": health.new_advisory_details((new,), ""), "user": {"login": "another-user"}}]
     changes = []
 
     def list_issues(command, text):
+        if command[-1] == f"repos/{repo}/issues/65/comments?per_page=100":
+            return json.dumps([comments[:1], comments[1:]])
         assert command[-1] == f"repos/{repo}/issues?state=all&per_page=100" and text
         return json.dumps([[old]])
 
@@ -260,24 +272,41 @@ def test_reporter_appends_new_details_and_opens_an_issue_for_a_new_dependency(mo
         assert check
         body = Path(command[-1]).read_text()
         changes.append((command, body))
-        if command[2] == "edit":
-            old["body"] = body
+        if command[2] == "comment":
+            comments.append({"body": body, "user": {"login": "github-actions[bot]"}})
 
     monkeypatch.setattr(health.subprocess, "check_output", list_issues)
     monkeypatch.setattr(health.subprocess, "run", change_issue)
     health.report_issues([tracked, another], repo, "https://example.org/run", "abc123")
     health.report_issues([tracked], repo, "https://example.org/later-run", "def456")
 
-    (edit, updated_body), (create, new_body) = changes
-    assert edit[1:4] == ["issue", "edit", "65"]
+    (comment, append), (create, new_body) = changes
+    assert comment[1:4] == ["issue", "comment", "65"]
     assert old["state"] == "closed"
-    assert updated_body.startswith(original)
-    append = updated_body[len(original):]
+    assert old["body"] == original
     assert "Python 3.11 with `2.0`" in append and "`2.1`" in append
     assert "Python 3.8 with `1.0`" in append and "CVE-2026-2" in append
     assert "`1.1`" not in append and "A maintainer" not in append
     assert create[:3] == ["gh", "issue", "create"]
     assert another.marker in new_body
+
+
+def test_reporter_stops_if_it_cannot_check_previous_comments(monkeypatch):
+    repo = "NowDataLab/NowEDA"
+    advisory = health.DependencyAdvisory("CVE-2026-1", "CVE-2026-1", (("3.8", "1.0"),), ())
+    finding = health.Finding("advisory:example", "Example advisory", "NowEDA 0.3.8", (advisory,))
+    tracked = {"title": finding.title, "number": 65, "body": finding.marker,
+               "user": {"login": "github-actions[bot]"}}
+
+    def list_issues(command, **kwargs):
+        if "/comments?" in command[-1]:
+            raise CalledProcessError(1, command)
+        return json.dumps([[tracked]])
+
+    monkeypatch.setattr(health.subprocess, "check_output", list_issues)
+    monkeypatch.setattr(health.subprocess, "run", lambda *args, **kwargs: pytest.fail("Unexpected issue update."))
+    with pytest.raises(CalledProcessError):
+        health.report_issues([finding], repo, "https://example.org/run", "abc123")
 
 
 def test_legacy_version_cannot_inject_issue_markup():

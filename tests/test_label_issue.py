@@ -83,6 +83,22 @@ def test_repo_health_issues_get_labels_for_their_findings(key, expected):
     assert label_issue.issue_labels(issue) == ["needs-triage"]
 
 
+def test_issue_open_event_labels_the_new_issue_directly(monkeypatch, tmp_path):
+    repo = "NowDataLab/NowEDA"
+    issue = {"number": 70, "labels": [{"name": "bug"}]}
+    event_path = tmp_path / "event.json"
+    event_path.write_text(json.dumps({"action": "opened", "issue": issue}), encoding="utf-8")
+    monkeypatch.setenv("GITHUB_REPOSITORY", repo)
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "issues")
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event_path))
+    called = []
+    monkeypatch.setattr(label_issue, "add_issue_labels", lambda *args: called.append(args))
+
+    label_issue.main()
+
+    assert called == [(repo, issue)]
+
+
 def test_scheduled_issue_sweep_backfills_only_repo_health_issues(monkeypatch):
     repo = "NowDataLab/NowEDA"
     advisory = {"number": 65, "body": "<!-- noweda-health:advisory:pillow -->",

@@ -232,9 +232,9 @@ Verify the original build and its checks, upload only the missing artifacts
 from that build, then rerun the workflow to confirm both files are present.
 
 The workflow opens a `[Repo health]` issue for each failed check and maintains
-one advisory issue per dependency. For a tracked dependency, the bot appends
-only newly reported advisories, affected installations, or fixed versions.
-Earlier findings and maintainer notes stay in the issue. Failure
+one advisory issue per dependency. For a tracked dependency, the bot comments
+on the same issue with only newly reported advisories, affected installations,
+or fixed versions. Earlier findings and maintainer notes stay in the issue. Failure
 reports link to the exact job and list the runner labels and failed steps.
 Recognized GitHub annotations add details such as a missing Python build or
 the URL that failed a docs check. Advisory reports include the installed

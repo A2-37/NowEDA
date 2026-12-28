@@ -37,6 +37,7 @@ class DependencyAdvisory:
     identifier: str
     resolutions: tuple
     fixed_versions: tuple
+    aliases: tuple = ()
 
     @property
     def link(self):
@@ -94,14 +95,19 @@ def read_advisories(report, status):
 
 def dependency_findings(advisories, legacy_advisories, audited_noweda_version):
     packages = {}
-    for python, records in (("3.8", legacy_advisories), ("3.11", advisories)):
+    audits = (("3.8", legacy_advisories), ("3.11", advisories))
+    github_ids = {
+        (record["package"], record["id"]): record["github_id"]
+        for _, records in audits for record in records
+        if record["github_id"] and GITHUB_ADVISORY.fullmatch(record["github_id"])
+    }
+    for python, records in audits:
         for record in records:
             name, advisory_id = record["package"], record["id"]
             values = (name, advisory_id, record["version"], *record["fix_versions"])
             if not all(ADVISORY_VALUE.fullmatch(value) for value in values):
                 raise ValueError("Unexpected package or advisory metadata from pip-audit.")
-            github_id = record["github_id"]
-            key = github_id if github_id and GITHUB_ADVISORY.fullmatch(github_id) else advisory_id
+            key = github_ids.get((name, advisory_id), advisory_id)
             packages.setdefault(name, {}).setdefault(key, []).append((python, record))
 
     installation = "the published NowEDA package"
@@ -118,6 +124,7 @@ def dependency_findings(advisories, legacy_advisories, audited_noweda_version):
                     key=lambda item: (tuple(map(int, item[0].split("."))), item[1]),
                 )),
                 tuple(sorted({fix for _, record in observations for fix in record["fix_versions"]})),
+                tuple(sorted({record["id"] for _, record in observations})),
             )
             for key, observations in sorted(records.items())
         )
@@ -257,21 +264,26 @@ def add_run_evidence(findings, repository, run_id, attempt, run_url):
     return output
 
 
-def new_advisory_details(advisories, existing_body):
-    seen = set(re.findall(r"<!-- noweda-health:seen:([A-Za-z0-9.!+_:-]+) -->", existing_body))
+def new_observation_keys(advisory, observation, seen):
+    keys = {f"{key}:{observation}" for key in (advisory.key, advisory.identifier, *advisory.aliases)}
+    return [] if seen & keys else sorted(keys)
+
+
+def new_advisory_details(advisories, history):
+    seen = set(re.findall(r"<!-- noweda-health:seen:([A-Za-z0-9.!+_:-]+) -->", history))
     rows, markers = [], []
     for advisory in advisories:
         resolutions, fixes = [], []
         for python, version in advisory.resolutions:
-            observation = f"{advisory.key}:python:{python}:{version}"
-            if observation not in seen:
+            keys = new_observation_keys(advisory, f"python:{python}:{version}", seen)
+            if keys:
                 resolutions.append(f"Python {python} with `{version}`")
-                markers.append(observation)
+                markers.extend(keys)
         for version in advisory.fixed_versions:
-            observation = f"{advisory.key}:fix:{version}"
-            if observation not in seen:
+            keys = new_observation_keys(advisory, f"fix:{version}", seen)
+            if keys:
                 fixes.append(f"`{version}`")
-                markers.append(observation)
+                markers.extend(keys)
         if resolutions or fixes:
             affected = "<br>".join(resolutions) if resolutions else "Previously reported"
             fixed = ", ".join(fixes) if fixes else ("Previously reported" if advisory.fixed_versions else "None listed")
@@ -287,18 +299,29 @@ def new_advisory_details(advisories, existing_body):
     ))
 
 
+def issue_api_items(endpoint):
+    pages = json.loads(subprocess.check_output(
+        ["gh", "api", "--paginate", "--slurp", endpoint], text=True,
+    ))
+    return [item for page in pages for item in page]
+
+
 def update_advisory_issue(repository, issue, finding, evidence, path):
-    body = issue.get("body") or ""
-    details = new_advisory_details(finding.advisories, body)
+    history = [issue.get("body") or ""]
+    comments = issue_api_items(f"repos/{repository}/issues/{issue['number']}/comments?per_page=100")
+    history.extend(
+        comment.get("body") or "" for comment in comments
+        if (comment.get("user") or {}).get("login") == "github-actions[bot]"
+    )
+    details = new_advisory_details(finding.advisories, "\n".join(history))
     if not details:
         return
-    updated = f"{body}\n\n### Audit update\n\nAudited {finding.details}.\n\n{details}\n\n{evidence}\n"
-    path.write_text(updated, encoding="utf-8")
+    update = f"### Audit update\n\nAudited {finding.details}.\n\n{details}\n\n{evidence}\n"
+    path.write_text(update, encoding="utf-8")
     subprocess.run(
-        ["gh", "issue", "edit", str(issue["number"]), "--repo", repository, "--body-file", str(path)],
+        ["gh", "issue", "comment", str(issue["number"]), "--repo", repository, "--body-file", str(path)],
         check=True,
     )
-    issue["body"] = updated
 
 
 def report_issues(findings, repository, run_url, commit):
@@ -308,11 +331,10 @@ def report_issues(findings, repository, run_url, commit):
 
     # Keep one dependency issue even if a maintainer has closed it.
     state = "all" if any(finding.advisories for finding in findings) else "open"
-    pages = json.loads(subprocess.check_output(
-        ["gh", "api", "--paginate", "--slurp", f"repos/{repository}/issues?state={state}&per_page=100"],
-        text=True,
-    ))
-    issues = [issue for page in pages for issue in page if "pull_request" not in issue]
+    issues = [
+        issue for issue in issue_api_items(f"repos/{repository}/issues?state={state}&per_page=100")
+        if "pull_request" not in issue
+    ]
     evidence = f"Detected on commit `{commit}`. [View the workflow run]({run_url})."
     with TemporaryDirectory() as directory:
         path = Path(directory) / "issue.md"
@@ -350,7 +372,7 @@ def report_issues(findings, repository, run_url, commit):
                  "--title", finding.title, "--body-file", str(path)],
                 check=True,
             )
-            issues.append({"title": finding.title, "body": body, "user": {"login": "github-actions[bot]"}})
+            issues.append({"title": finding.title, "body": body})
 
 
 def main():
