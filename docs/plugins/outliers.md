@@ -14,7 +14,7 @@ import noweda
 
 ## What It Does
 
-The Outlier plugin detects statistical outliers in every numeric column using the **IQR (Interquartile Range)** method. It reports how many rows fall outside the normal range for each column.
+The Outlier plugin detects statistical outliers in numeric columns using the **IQR (Interquartile Range)** method. It reports how many rows fall outside the normal range for each column. Booleans and 0/1 indicators are excluded from both the count and the scoring denominator.
 
 ---
 

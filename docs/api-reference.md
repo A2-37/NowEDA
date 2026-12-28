@@ -46,6 +46,10 @@ JSON (`.json`, `.jsonl`). Additional reader options go to pandas. With
 `concat=True`, the combined DataFrame must fit in memory. Wrap a
 `concat=False` iterator in `contextlib.closing()` if the loop may stop early.
 
+For chunked JSON, put one object on each line. For a top-level array,
+use `read_eda("data.json")` or `read_eda("data.jsonl", lines=False)`.
+An empty JSON Lines file yields no chunks or an empty DataFrame with `concat=True`.
+
 ```python
 from contextlib import closing
 from noweda import read_chunked_eda
@@ -56,6 +60,10 @@ with closing(read_chunked_eda("customers.csv", concat=False)) as chunks:
 ```
 
 ## DataFrame methods
+
+Top-value frequencies in the overview and column profile use nonmissing
+values. Missing and outlier percentages use all rows. An empty table shows
+`N/A` when there is no denominator.
 
 Import NowEDA once to make these methods available on pandas DataFrames
 from any source, including frames already loaded in that session. If a method
@@ -100,6 +108,10 @@ and `scope`. See [Visual ML Diagnostics](visual-diagnostics.md) for the
 complete result schema and guidance on reading the plots and diagnostic fits.
 
 #### `df.ml_eda()`
+
+Convert mixed class labels to one consistent type before requesting a
+classification chart or plan. Unused categories are ignored. Predictors
+must vary on rows with an observed target.
 
 With no objective, NowEDA suggests targets for review and summarizes
 unsupervised options. Choose `target` explicitly for supervised guidance.
@@ -220,6 +232,12 @@ Its `large_mode` dictionary contains the source path, exact source
 the displayed dimensions describe the data analyzed for each input.
 Use the pandas DataFrame returned by `data.head()` to run a table method on
 a preview.
+
+## Sparse and Arrow columns
+
+Numeric statistics may use a temporary array for one column. Sparse columns
+are omitted from the report correlation matrix and VIF calculation to avoid
+expanding the whole dataset in memory.
 
 ## Report exports
 
