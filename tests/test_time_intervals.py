@@ -11,3 +11,8 @@ from noweda.temporal_utils import infer_frequency
 def test_time_intervals(minutes, expected):
     times = pd.Series(pd.date_range("2020-01-01", periods=5, freq=pd.Timedelta(minutes=minutes)))
     assert infer_frequency(times.repeat(2)) == expected
+
+
+def test_repeated_single_timestamp_has_no_measurable_frequency():
+    dates = pd.Series(pd.to_datetime(["2026-01-01"] * 3))
+    assert infer_frequency(dates) == "unknown"
