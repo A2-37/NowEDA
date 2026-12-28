@@ -1,4 +1,4 @@
-name: Label contributions
+name: Label issues and pull requests
 
 on:
   issues:
@@ -11,8 +11,11 @@ permissions: {}
 
 jobs:
   issues:
-    name: Label new issues
-    if: github.event_name == 'issues'
+    name: Label issues
+    if: github.ref == 'refs/heads/main'
+    concurrency:
+      group: label-issues-${{ github.event.issue.number || 'refresh' }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -24,7 +27,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Add triage and issue-form labels
+      - name: Label new issues and refresh open repository health issues
         env:
           GH_TOKEN: ${{ github.token }}
         run: python scripts/label_issue.py

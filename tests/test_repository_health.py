@@ -20,7 +20,7 @@ def test_healthy_and_skipped_checks_open_nothing(monkeypatch):
     findings = health.findings_for_run("skipped", "success", "success", "success", advisories)
     assert findings == []
     assert health.add_run_evidence(findings, "NowDataLab/NowEDA", "42", "1", "https://example.org/run") == []
-    health.open_new_issues(findings, "NowDataLab/NowEDA", "https://example.org/run", "abc123")
+    health.report_issues(findings, "NowDataLab/NowEDA", "https://example.org/run", "abc123")
 
 
 def test_audit_keeps_public_dependency_findings_and_skips_bootstrap_tools():
@@ -37,10 +37,11 @@ def test_audit_keeps_public_dependency_findings_and_skips_bootstrap_tools():
     finding, = health.findings_for_run(
         "success", "success", "success", "success", advisories, audited_noweda_version="0.3.5",
     )
-    assert finding.key == "advisory:example-lib:PYSEC-2026-1"
-    assert "`noweda==0.3.5` from PyPI" in finding.details
-    assert "https://osv.dev/vulnerability/PYSEC-2026-1" in finding.details
-    assert "`1.2.4`" in finding.details
+    assert finding.key == "advisory:example-lib"
+    assert finding.details == "`noweda==0.3.5` from PyPI"
+    details = health.new_advisory_details(finding.advisories, "")
+    assert "https://osv.dev/vulnerability/PYSEC-2026-1" in details
+    assert "`1.2.4`" in details
 
 
 def test_report_links_to_github_advisory_when_an_alias_is_available():
@@ -51,9 +52,10 @@ def test_report_links_to_github_advisory_when_an_alias_is_available():
     })
     advisories = health.read_advisories(report, 1)
     finding, = health.findings_for_run("skipped", "success", "success", "success", advisories)
-    assert finding.key == "advisory:example:CVE-2026-1000"
-    assert "https://github.com/advisories/GHSA-abcd-1234-efgh" in finding.details
-    assert "The audit feed listed no fixed version." in finding.details
+    assert finding.key == "advisory:example"
+    details = health.new_advisory_details(finding.advisories, "")
+    assert "https://github.com/advisories/GHSA-abcd-1234-efgh" in details
+    assert "None listed" in details
 
 
 @pytest.mark.parametrize(("report", "status"), [
@@ -189,7 +191,7 @@ def test_reporter_matches_open_issues_by_title_or_marker_and_creates_new_issue_o
 
     monkeypatch.setattr(health.subprocess, "check_output", list_issues)
     monkeypatch.setattr(health.subprocess, "run", create_issue)
-    health.open_new_issues([old_title, renamed, new, new], "NowDataLab/NowEDA", "https://example.org/run", "abc123")
+    health.report_issues([old_title, renamed, new, new], "NowDataLab/NowEDA", "https://example.org/run", "abc123")
 
     (title, body), = posted
     assert title == new.title
@@ -217,21 +219,94 @@ def test_macos_issue_is_separate_from_other_ci_failures(monkeypatch, also_failed
         assert "/job/12" in results[1].details and "/job/10" not in results[1].details
 
 
-def test_legacy_and_default_advisories_share_one_issue():
+def test_legacy_and_default_advisories_share_one_issue_per_dependency():
     record = {"package": "example", "id": "CVE-2026-42", "github_id": None,
               "version": "3.1", "fix_versions": ["3.2"]}
     legacy = dict(record, version="1.0")
     findings = health.findings_for_run(
         "success", "success", "success", "success", [record],
-        legacy_advisories=[legacy, dict(legacy, id="CVE-2026-43")],
+        legacy_advisories=[legacy, legacy, dict(legacy, id="CVE-2026-43"), dict(legacy, package="other")],
     )
-    assert len(findings) == 2
-    shared, oldest = findings
-    assert shared.key == "advisory:example:CVE-2026-42"
-    assert "Python 3.11 selected `example==3.1`" in shared.details
-    assert "Python 3.8 selected `example==1.0`" in shared.details
-    assert "Python 3.11" not in oldest.details
-    assert "Python 3.8" in oldest.details
+    assert [finding.key for finding in findings] == ["advisory:example", "advisory:other"]
+    shared, oldest = findings[0].advisories
+    assert shared.identifier == "CVE-2026-42"
+    assert shared.resolutions == (("3.8", "1.0"), ("3.11", "3.1"))
+    assert oldest.identifier == "CVE-2026-43"
+    assert oldest.resolutions == (("3.8", "1.0"),)
+
+
+def test_advisory_link_alias_enrichment_does_not_report_old_details_again():
+    record = {"package": "example", "id": "CVE-2026-42", "github_id": None,
+              "version": "1.0", "fix_versions": ["1.1"]}
+    before, = health.dependency_findings([record], [], None)
+    after, = health.dependency_findings([dict(record, github_id="GHSA-abcd-1234-efgh")], [], None)
+    assert health.new_advisory_details(after.advisories, health.new_advisory_details(before.advisories, "")) == ""
+    assert health.new_advisory_details(before.advisories, health.new_advisory_details(after.advisories, "")) == ""
+
+
+def test_reporter_appends_new_details_and_opens_an_issue_for_a_new_dependency(monkeypatch):
+    repo = "NowDataLab/NowEDA"
+    already_known = health.DependencyAdvisory("CVE-2026-1", "CVE-2026-1", (("3.8", "1.0"),), ("1.1",))
+    updated = health.DependencyAdvisory(
+        "CVE-2026-1", "CVE-2026-1", (("3.8", "1.0"), ("3.11", "2.0")), ("1.1", "2.1"),
+    )
+    new = health.DependencyAdvisory("CVE-2026-2", "CVE-2026-2", (("3.8", "1.0"),), ())
+    tracked = health.Finding("advisory:example", "Example advisory", "NowEDA 0.3.8", (updated, new))
+    another = health.Finding("advisory:another", "Another advisory", "NowEDA 0.3.8", (new,))
+    original = (
+        f"{tracked.marker}\n\n{health.new_advisory_details((already_known,), '')}"
+        "\n\nA maintainer's investigation notes.\n"
+    )
+    old = {"title": tracked.title, "number": 65, "state": "closed", "body": original,
+           "user": {"login": "github-actions[bot]"}}
+    comments = [{"body": health.new_advisory_details((new,), ""), "user": {"login": "another-user"}}]
+    changes = []
+
+    def list_issues(command, text):
+        if command[-1] == f"repos/{repo}/issues/65/comments?per_page=100":
+            return json.dumps([comments[:1], comments[1:]])
+        assert command[-1] == f"repos/{repo}/issues?state=all&per_page=100" and text
+        return json.dumps([[old]])
+
+    def change_issue(command, check):
+        assert check
+        body = Path(command[-1]).read_text()
+        changes.append((command, body))
+        if command[2] == "comment":
+            comments.append({"body": body, "user": {"login": "github-actions[bot]"}})
+
+    monkeypatch.setattr(health.subprocess, "check_output", list_issues)
+    monkeypatch.setattr(health.subprocess, "run", change_issue)
+    health.report_issues([tracked, another], repo, "https://example.org/run", "abc123")
+    health.report_issues([tracked], repo, "https://example.org/later-run", "def456")
+
+    (comment, append), (create, new_body) = changes
+    assert comment[1:4] == ["issue", "comment", "65"]
+    assert old["state"] == "closed"
+    assert old["body"] == original
+    assert "Python 3.11 with `2.0`" in append and "`2.1`" in append
+    assert "Python 3.8 with `1.0`" in append and "CVE-2026-2" in append
+    assert "`1.1`" not in append and "A maintainer" not in append
+    assert create[:3] == ["gh", "issue", "create"]
+    assert another.marker in new_body
+
+
+def test_reporter_stops_if_it_cannot_check_previous_comments(monkeypatch):
+    repo = "NowDataLab/NowEDA"
+    advisory = health.DependencyAdvisory("CVE-2026-1", "CVE-2026-1", (("3.8", "1.0"),), ())
+    finding = health.Finding("advisory:example", "Example advisory", "NowEDA 0.3.8", (advisory,))
+    tracked = {"title": finding.title, "number": 65, "body": finding.marker,
+               "user": {"login": "github-actions[bot]"}}
+
+    def list_issues(command, **kwargs):
+        if "/comments?" in command[-1]:
+            raise CalledProcessError(1, command)
+        return json.dumps([[tracked]])
+
+    monkeypatch.setattr(health.subprocess, "check_output", list_issues)
+    monkeypatch.setattr(health.subprocess, "run", lambda *args, **kwargs: pytest.fail("Unexpected issue update."))
+    with pytest.raises(CalledProcessError):
+        health.report_issues([finding], repo, "https://example.org/run", "abc123")
 
 
 def test_legacy_version_cannot_inject_issue_markup():

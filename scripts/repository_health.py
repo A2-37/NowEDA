@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 
 BOOTSTRAP_PACKAGES = {"pip", "setuptools", "wheel"}
 GITHUB_ADVISORY = re.compile(r"GHSA(?:-[a-z0-9]{4}){3}")
+ADVISORY_VALUE = re.compile(r"[A-Za-z0-9][A-Za-z0-9.!+_-]*")
 FAILURE_CONCLUSIONS = {"failure", "timed_out"}
 CHECK_JOBS = {
     "macos-smoke": re.compile(r"Test and build main / macOS wheel and notebook smoke test"),
@@ -31,10 +32,29 @@ PUBLIC_DOCS_ERROR = re.compile(
 
 
 @dataclass(frozen=True)
+class DependencyAdvisory:
+    key: str
+    identifier: str
+    resolutions: tuple
+    fixed_versions: tuple
+    aliases: tuple = ()
+
+    @property
+    def link(self):
+        url = (
+            f"https://github.com/advisories/{self.key}"
+            if GITHUB_ADVISORY.fullmatch(self.key)
+            else f"https://osv.dev/vulnerability/{self.identifier}"
+        )
+        return f"[{self.identifier}]({url})"
+
+
+@dataclass(frozen=True)
 class Finding:
     key: str
     title: str
     details: str
+    advisories: tuple = ()
 
     @property
     def marker(self):
@@ -73,6 +93,44 @@ def read_advisories(report, status):
     return advisories
 
 
+def dependency_findings(advisories, legacy_advisories, audited_noweda_version):
+    packages = {}
+    audits = (("3.8", legacy_advisories), ("3.11", advisories))
+    github_ids = {
+        (record["package"], record["id"]): record["github_id"]
+        for _, records in audits for record in records
+        if record["github_id"] and GITHUB_ADVISORY.fullmatch(record["github_id"])
+    }
+    for python, records in audits:
+        for record in records:
+            name, advisory_id = record["package"], record["id"]
+            values = (name, advisory_id, record["version"], *record["fix_versions"])
+            if not all(ADVISORY_VALUE.fullmatch(value) for value in values):
+                raise ValueError("Unexpected package or advisory metadata from pip-audit.")
+            key = github_ids.get((name, advisory_id), advisory_id)
+            packages.setdefault(name, {}).setdefault(key, []).append((python, record))
+
+    installation = "the published NowEDA package"
+    if audited_noweda_version and ADVISORY_VALUE.fullmatch(audited_noweda_version):
+        installation = f"`noweda=={audited_noweda_version}` from PyPI"
+
+    for name, records in sorted(packages.items()):
+        entries = tuple(
+            DependencyAdvisory(
+                key,
+                min(record["id"] for _, record in observations),
+                tuple(sorted(
+                    {(python, record["version"]) for python, record in observations},
+                    key=lambda item: (tuple(map(int, item[0].split("."))), item[1]),
+                )),
+                tuple(sorted({fix for _, record in observations for fix in record["fix_versions"]})),
+                tuple(sorted({record["id"] for _, record in observations})),
+            )
+            for key, observations in sorted(records.items())
+        )
+        yield Finding(f"advisory:{name}", f"[Repo health] {name} dependency advisories", installation, entries)
+
+
 def findings_for_run(
     ci_result, pypi_result, smoke_result, docs_result, advisories, *,
     compatibility_result=None, audited_noweda_version=None, legacy_advisories=(),
@@ -105,42 +163,7 @@ def findings_for_run(
             "The workflow could not verify all published documentation and tutorial assets.",
         ))
 
-    # Use the existing marker per advisory, even when resolutions differ.
-    grouped = {}
-    for python, records in (("3.11", advisories), ("3.8", legacy_advisories)):
-        for record in records:
-            key = (record["package"], record["id"])
-            versions = grouped.setdefault(key, {})
-            versions[python] = record
-    for (name, advisory_id), versions in grouped.items():
-        advisory = next(iter(versions.values()))
-        fixes = advisory["fix_versions"]
-        if not all(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.!+_-]*", value)
-                   for value in (name, advisory_id, *fixes, *(r["version"] for r in versions.values()))):
-            raise ValueError("Unexpected package or advisory metadata from pip-audit.")
-        github_id = advisory["github_id"] or advisory_id
-        advisory_url = (
-            f"https://github.com/advisories/{github_id}"
-            if GITHUB_ADVISORY.fullmatch(github_id)
-            else f"https://osv.dev/vulnerability/{advisory_id}"
-        )
-        guidance = (
-            "The audit feed lists " + ", ".join(f"`{fix}`" for fix in fixes) + " as fixed versions."
-            if fixes else "The audit feed listed no fixed version."
-        )
-        package_install = "the published NowEDA package"
-        if audited_noweda_version and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.!+_-]*", audited_noweda_version):
-            package_install = f"`noweda=={audited_noweda_version}` from PyPI"
-        resolutions = "\n".join(
-            f"- Python {python} selected `{name}=={record['version']}`."
-            for python, record in versions.items()
-        )
-        findings.append(Finding(
-            f"advisory:{name}:{advisory_id}", f"[Repo health] {name} dependency advisory {advisory_id}",
-            f"pip-audit reported [{advisory_id}]({advisory_url}) for a clean install of {package_install}.\n\n"
-            f"{resolutions}\n\n{guidance} Check Python compatibility before applying a fix. "
-            "A dependency match alone does not establish exposure through NowEDA.",
-        ))
+    findings.extend(dependency_findings(advisories, legacy_advisories, audited_noweda_version))
     return findings
 
 
@@ -241,26 +264,106 @@ def add_run_evidence(findings, repository, run_id, attempt, run_url):
     return output
 
 
-def open_new_issues(findings, repository, run_url, commit):
+def new_observation_keys(advisory, observation, seen):
+    keys = {f"{key}:{observation}" for key in (advisory.key, advisory.identifier, *advisory.aliases)}
+    return [] if seen & keys else sorted(keys)
+
+
+def new_advisory_details(advisories, history):
+    seen = set(re.findall(r"<!-- noweda-health:seen:([A-Za-z0-9.!+_:-]+) -->", history))
+    rows, markers = [], []
+    for advisory in advisories:
+        resolutions, fixes = [], []
+        for python, version in advisory.resolutions:
+            keys = new_observation_keys(advisory, f"python:{python}:{version}", seen)
+            if keys:
+                resolutions.append(f"Python {python} with `{version}`")
+                markers.extend(keys)
+        for version in advisory.fixed_versions:
+            keys = new_observation_keys(advisory, f"fix:{version}", seen)
+            if keys:
+                fixes.append(f"`{version}`")
+                markers.extend(keys)
+        if resolutions or fixes:
+            affected = "<br>".join(resolutions) if resolutions else "Previously reported"
+            fixed = ", ".join(fixes) if fixes else ("Previously reported" if advisory.fixed_versions else "None listed")
+            rows.append(f"| {advisory.link} | {affected} | {fixed} |")
+    if not rows:
+        return ""
+    return "\n".join((
+        "| Advisory | Newly observed installations | Newly listed fixed versions |",
+        "| --- | --- | --- |",
+        *rows,
+        "",
+        *(f"<!-- noweda-health:seen:{marker} -->" for marker in markers),
+    ))
+
+
+def issue_api_items(endpoint):
+    pages = json.loads(subprocess.check_output(
+        ["gh", "api", "--paginate", "--slurp", endpoint], text=True,
+    ))
+    return [item for page in pages for item in page]
+
+
+def update_advisory_issue(repository, issue, finding, evidence, path):
+    history = [issue.get("body") or ""]
+    comments = issue_api_items(f"repos/{repository}/issues/{issue['number']}/comments?per_page=100")
+    history.extend(
+        comment.get("body") or "" for comment in comments
+        if (comment.get("user") or {}).get("login") == "github-actions[bot]"
+    )
+    details = new_advisory_details(finding.advisories, "\n".join(history))
+    if not details:
+        return
+    update = f"### Audit update\n\nAudited {finding.details}.\n\n{details}\n\n{evidence}\n"
+    path.write_text(update, encoding="utf-8")
+    subprocess.run(
+        ["gh", "issue", "comment", str(issue["number"]), "--repo", repository, "--body-file", str(path)],
+        check=True,
+    )
+
+
+def report_issues(findings, repository, run_url, commit):
     if not findings:
         print("No repository health issues to open.")
         return
 
-    pages = json.loads(subprocess.check_output(
-        ["gh", "api", "--paginate", "--slurp", f"repos/{repository}/issues?state=open&per_page=100"],
-        text=True,
-    ))
-    open_issues = [issue for page in pages for issue in page if "pull_request" not in issue]
+    # Keep one dependency issue even if a maintainer has closed it.
+    state = "all" if any(finding.advisories for finding in findings) else "open"
+    issues = [
+        issue for issue in issue_api_items(f"repos/{repository}/issues?state={state}&per_page=100")
+        if "pull_request" not in issue
+    ]
+    evidence = f"Detected on commit `{commit}`. [View the workflow run]({run_url})."
     with TemporaryDirectory() as directory:
         path = Path(directory) / "issue.md"
         for finding in findings:
-            if any(issue["title"] == finding.title or finding.marker in (issue.get("body") or "")
-                   for issue in open_issues):
+            if finding.advisories:
+                existing = next((
+                    issue for issue in issues
+                    if (issue.get("user") or {}).get("login") == "github-actions[bot]"
+                    and finding.marker in (issue.get("body") or "")
+                ), None)
+            else:
+                existing = next((
+                    issue for issue in issues if issue.get("state") != "closed"
+                    and (issue["title"] == finding.title or finding.marker in (issue.get("body") or ""))
+                ), None)
+            if existing is not None:
+                if finding.advisories:
+                    update_advisory_issue(repository, existing, finding, evidence, path)
                 print(f"Already tracked: {finding.title}")
                 continue
+            details = finding.details
+            if finding.advisories:
+                details = (
+                    f"Audited {finding.details}. This issue tracks public advisories for one dependency. "
+                    "Check that fixed versions support the affected Python releases.\n\n"
+                    f"{new_advisory_details(finding.advisories, '')}"
+                )
             body = (
-                f"{finding.marker}\n\n{finding.details}\n\n"
-                f"Detected on commit `{commit}`. [View the workflow run]({run_url}).\n\n"
+                f"{finding.marker}\n\n{details}\n\n{evidence}\n\n"
                 "Close this issue after a later check confirms the fix.\n"
             )
             path.write_text(body, encoding="utf-8")
@@ -269,7 +372,7 @@ def open_new_issues(findings, repository, run_url, commit):
                  "--title", finding.title, "--body-file", str(path)],
                 check=True,
             )
-            open_issues.append({"title": finding.title, "body": body})
+            issues.append({"title": finding.title, "body": body})
 
 
 def main():
@@ -278,7 +381,7 @@ def main():
     audit = commands.add_parser("audit", help="Extract public advisories from pip-audit JSON")
     audit.add_argument("report", type=Path)
     audit.add_argument("status", type=int)
-    commands.add_parser("report", help="Open issues for new findings in a GitHub Actions run")
+    commands.add_parser("report", help="Open or update issues for findings in a GitHub Actions run")
     args = parser.parse_args()
     if args.command == "audit":
         report = json.loads(args.report.read_text(encoding="utf-8"))
@@ -297,7 +400,7 @@ def main():
         audited_noweda_version=env.get("AUDITED_NOWEDA_VERSION"),
     )
     findings = add_run_evidence(findings, repository, run_id, attempt, run_url)
-    open_new_issues(findings, repository, f"{run_url}/attempts/{attempt}", env["GITHUB_SHA"])
+    report_issues(findings, repository, f"{run_url}/attempts/{attempt}", env["GITHUB_SHA"])
 
 
 if __name__ == "__main__":

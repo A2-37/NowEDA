@@ -6,17 +6,21 @@ from pathlib import Path
 from scripts import label_issue, label_pull_requests
 
 
-WORKFLOW = (Path(__file__).resolve().parents[1] / ".github/workflows/label-contributions.yml").read_text(
+WORKFLOW = (Path(__file__).resolve().parents[1] / ".github/workflows/label-issues-and-pull-requests.yml").read_text(
     encoding="utf-8"
 )
 REPO = "NowDataLab/NowEDA"
 
 
 def test_pr_labeler_runs_only_on_main_from_a_trusted_trigger():
+    assert WORKFLOW.startswith("name: Label issues and pull requests\n")
     assert "\n  pull_request_target:" not in WORKFLOW
     assert "\n  schedule:" in WORKFLOW
     assert "\n  workflow_dispatch:" in WORKFLOW
     assert "\n  issues:\n    types: [opened]" in WORKFLOW
+    issue_job = WORKFLOW.split("\n  issues:\n    name: Label issues", 1)[1].split("\n  pull-requests:", 1)[0]
+    assert "github.ref == 'refs/heads/main'" in issue_job
+    assert "run: python scripts/label_issue.py" in issue_job
     pr_job = WORKFLOW.split("\n  pull-requests:\n", 1)[1]
     assert "github.ref == 'refs/heads/main'" in pr_job
     assert "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'" in pr_job
