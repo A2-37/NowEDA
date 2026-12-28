@@ -13,13 +13,15 @@ theme:
   logo: assets/noweda-monogram.svg
   favicon: assets/noweda-monogram.svg
   palette:
-    - scheme: slate
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
       primary: deep purple
       accent: purple
       toggle:
         icon: material/brightness-4
         name: Switch to light mode
-    - scheme: default
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
       primary: deep purple
       accent: purple
       toggle:

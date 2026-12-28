@@ -9,7 +9,7 @@
     <path d="M150 148h-24v-6h18v-16h6z" fill="#ff1493"/>
   </g>
 
-  <text x="194" y="152" fill="#24108a"
+  <text x="194" y="152" fill="#8063c8"
         font-family="Inter, Avenir Next, Avenir, system-ui, sans-serif"
         font-size="118" font-weight="800" letter-spacing="-4">owEDA</text>
 </svg>
