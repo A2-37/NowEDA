@@ -227,6 +227,11 @@ Only `main` can deploy the docs or publish a package. When PyPI already
 lists both expected distribution filenames, the release workflow skips
 Windows, macOS and upload. A new release must pass all three platform checks.
 
+The release build pins the PyPI README's images and repository downloads to
+the exact commit being built. CI checks that those files exist in that commit
+and verifies the links in the wheel and source distribution before publishing.
+The downloads badge uses its live count.
+
 If a release is incomplete, the workflow stops and lists missing files.
 Verify the original build and its checks, upload only the missing artifacts
 from that build, then rerun the workflow to confirm both files are present.

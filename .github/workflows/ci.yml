@@ -157,7 +157,7 @@ jobs:
             git show HEAD^1:scripts/macos_scope.py | python -I -
           fi
       - run: python -m pip install build twine 'readme_renderer[md]'
-      - name: Use public README asset links in package metadata
+      - name: Pin PyPI README assets to the build commit
         run: python scripts/check_readme.py --prepare
       - run: python -m build
       - run: python -m twine check --strict dist/*
