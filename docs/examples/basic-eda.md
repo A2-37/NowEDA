@@ -86,6 +86,9 @@ counts, try `cleaned.profile_column_eda("transaction_count")`.
 ![Fitted churn probability falls as transaction count rises in the synthetic customer dataset.](../assets/churn-chart-light.png#only-light){ .ndl-chart }
 ![Fitted churn probability falls as transaction count rises in the synthetic customer dataset.](../assets/churn-chart-dark.png#only-dark){ .ndl-chart }
 
+[Open the full-size chart in light mode](../assets/churn-chart-light.png) ·
+[Open the full-size chart in dark mode](../assets/churn-chart-dark.png)
+
 ## 5. Pick a first model to test
 
 Use transaction count and satisfaction score as inputs. Before using either

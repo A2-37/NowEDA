@@ -26,9 +26,13 @@ import noweda
 df.stats_eda()
 ```
 
+<div class="ndl-actions" markdown="1">
+
 [Run a complete example](quickstart.md){ .md-button .md-button--primary }
 [Follow the full beginner tutorial](examples/basic-eda.md){ .md-button }
 [Look up a method](api-reference.md){ .md-button }
+
+</div>
 
 ## What you can do with the findings
 
