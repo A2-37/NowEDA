@@ -1,3 +1,5 @@
+from noweda.dtypes import indicator_stats
+
 from noweda.insights.findings import _strong_correlation_pairs
 
 
@@ -79,7 +81,7 @@ class InsightGenerator:
     def _stats_insights(self, stats, insights):
         for col, s in stats.items():
             skew = s.get("skewness")
-            if skew is not None and abs(skew) > 2:
+            if not indicator_stats(s) and skew is not None and abs(skew) > 2:
                 direction = "right" if skew > 0 else "left"
                 insights.append(
                     f"Column '{col}' is heavily {direction}-skewed (skewness={skew:.2f}). "

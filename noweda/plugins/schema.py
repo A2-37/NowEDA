@@ -21,6 +21,9 @@ class SchemaPlugin(BasePlugin):
         n_unique = series.nunique()
         uniqueness = n_unique / n_rows if n_rows > 0 else 0
 
+        if dtype.kind == "b":
+            return ("categorical", 1.0)
+
         # Datetime detection
         if dtype.kind == "M":
             return ("datetime", 0.99)

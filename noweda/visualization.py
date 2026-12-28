@@ -13,11 +13,13 @@ import re
 from itertools import combinations
 from typing import Any, Iterable, Optional
 
+from noweda.dtypes import numeric_for_reductions
+
 import numpy as np
 import pandas as pd
 
 from noweda.dtypes import is_textual
-from noweda.ml_tasks import _SUPERVISED_TYPES, _infer_supervised_type
+from noweda.ml_tasks import _SUPERVISED_TYPES, _class_counts, _infer_supervised_type
 
 
 class VizResult(dict):
@@ -300,6 +302,10 @@ def build_visual_diagnostics(
         ):
             raise ValueError("Regression requires a numeric, non-boolean target")
 
+        if problem_type == "classification":
+            counts = _class_counts(target_series.dropna())
+
+    skipped = []
     numeric = []
     categorical = []
     datetime = []
@@ -314,6 +320,14 @@ def build_visual_diagnostics(
         if column in pii_columns or _is_identifier(column, series, role):
             excluded.append(column)
             continue
+        if target_series is not None:
+            paired = series[target_series.notna()].dropna()
+            if pd.api.types.is_numeric_dtype(paired.dtype):
+                paired = paired[np.isfinite(paired.to_numpy(dtype=float))]
+            if paired.nunique() < 2:
+                excluded.append(column)
+                skipped.append(f"Skipped {column!r}: fewer than two distinct usable values on labeled rows.")
+                continue
         if role == "datetime" or pd.api.types.is_datetime64_any_dtype(series.dtype):
             datetime.append(column)
             continue
@@ -359,8 +373,6 @@ def build_visual_diagnostics(
             "inference_reason": target_reason,
         }
         if problem_type == "classification":
-            counts = target_observed.value_counts(dropna=True)
-            counts = counts[counts > 0]
             target_summary["class_counts"] = {
                 _label(label): int(count) for label, count in counts.items()
             }
@@ -375,8 +387,8 @@ def build_visual_diagnostics(
         else:
             target_summary.update({
                 "mean": float(target_observed.mean()),
-                "median": float(target_observed.median()),
-                "skewness": float(target_observed.skew()) if len(target_observed.dropna()) >= 3 else None,
+                "median": float(numeric_for_reductions(target_observed).median()),
+                "skewness": float(numeric_for_reductions(target_observed).skew()) if len(target_observed.dropna()) >= 3 else None,
             })
 
         if associations:
@@ -457,7 +469,7 @@ def build_visual_diagnostics(
         values = pd.to_numeric(df[column], errors="coerce")
         values = values.replace([np.inf, -np.inf], np.nan).dropna()
         if len(values) >= 2:
-            numeric_scales[column] = float(values.std())
+            numeric_scales[column] = float(numeric_for_reductions(values).std())
     finite_scales = [value for value in numeric_scales.values() if value > 0 and np.isfinite(value)]
     if len(finite_scales) >= 2 and max(finite_scales) / min(finite_scales) >= 100:
         observations.append(
@@ -473,6 +485,7 @@ def build_visual_diagnostics(
         "categorical_features": ranked_categorical,
         "datetime_features": datetime,
         "excluded_features": excluded,
+        "skipped_features": skipped,
         "leakage_candidates": leakage_candidates,
         "feature_shapes": shapes,
         "supported_features": supported_features,
@@ -805,7 +818,7 @@ def _svm_diagnostic(plt, split, target, features, tools):
 def _clustering_diagnostic(plt, df, diagnostics, tools):
     candidates = [
         column for column in diagnostics.get("numeric_features", [])
-        if df[column].nunique(dropna=True) >= 10
+        if not isinstance(df[column].dtype, pd.SparseDtype) and df[column].nunique(dropna=True) >= 10
         and not any(token in _label(column).lower() for token in ("fraud", "churn", "status"))
     ]
     if len(candidates) < 2:
@@ -946,7 +959,7 @@ def _render_panels(df, report, target, max_plots, problem_type, matplotlib, plt)
             title = "Target class distribution"
         else:
             ax.hist(observed, bins=30, color="#4C72B0", alpha=0.8, edgecolor="white")
-            ax.axvline(observed.median(), color="#DD8452", linewidth=2, label="median")
+            ax.axvline(numeric_for_reductions(observed).median(), color="#DD8452", linewidth=2, label="median")
             ax.set_xlabel(_label(target))
             ax.set_ylabel("Rows")
             ax.set_title("Regression Target Distribution: {}".format(_label(target)))
@@ -1309,6 +1322,8 @@ def _render_panels(df, report, target, max_plots, problem_type, matplotlib, plt)
         "figures": figures,
         "scope": {"rows": int(len(df)), "sample_based": False},
     })
+    for message in diagnostics["skipped_features"]:
+        print(message)
     if not figures:
         print("No visualizations could be generated for this dataset.")
     if split is not None and diagnostics["diagnostic_models"]:

@@ -19,6 +19,9 @@ Small mode accepts format-specific pandas options. For example, `nrows=5_000`
 on a CSV loads the first 5,000 rows. Without a row limit, the resulting
 DataFrame must fit in memory.
 
+If you edit or replace the source, reopen it with `read_eda(..., mode="large")`.
+NowEDA checks file metadata before reusing cached results.
+
 Choose large mode for CSV, gzip-compressed CSV (`.csv.gz`), TSV, TAB, TXT,
 or Parquet files that should stay on disk. It returns a
 `LargeDataset` with six analysis methods and a pandas
@@ -54,6 +57,10 @@ see which rows the findings represent.
 
 `read_chunked_eda()` uses pandas to iterate over delimited text, including
 `.csv.gz`, or line-delimited JSON. Set `concat=False` to process one chunk at a time.
+
+For chunked JSON, put one object on each line. For a top-level array,
+use `read_eda("data.json")` or `read_eda("data.jsonl", lines=False)`.
+An empty JSON Lines file yields no chunks or an empty DataFrame with `concat=True`.
 The default `concat=True` combines the chunks into a single DataFrame.
 
 ```python
@@ -282,6 +289,9 @@ back to the pandas reader if Spark fails.
 ---
 
 ### HDF5
+
+Only open HDF5 files from trusted sources. Fixed-format stores can contain
+pickled objects that execute code when loaded.
 
 !!! warning "Requires tables (PyTables)"
     ```bash

@@ -131,6 +131,17 @@ def _label_readiness(observed_count, total_count, problem_type=None, class_count
     return "ready", coverage
 
 
+def _class_counts(series):
+    """Use observed levels only, and reject ambiguous labels before sorting or plotting."""
+    if pd.api.types.infer_dtype(series.astype(object), skipna=True).startswith("mixed"):
+        raise ValueError("Mixed target label types. Normalize the target to a single type before analysis.")
+    counts = series.value_counts()
+    counts = counts[counts > 0]
+    if len({str(label) for label in counts.index}) != len(counts):
+        raise ValueError("Ambiguous target labels. Normalize the target to distinct labels before analysis.")
+    return counts
+
+
 def _candidate_target(df, column, schema):
     """Return a possible target only when both name and values support the idea."""
     name_hint = _has_name_hint(column, _TARGET_NAME_HINTS)
@@ -161,7 +172,7 @@ def _candidate_target(df, column, schema):
         reason = "{}; {}".format(reason, type_reason)
         if problem_type == "classification":
             subtype = "binary" if unique == 2 else "multiclass"
-            class_counts = {str(label): int(count) for label, count in observed.value_counts().items()}
+            class_counts = {str(label): int(count) for label, count in _class_counts(observed).items()}
         else:
             subtype = "continuous"
 
@@ -313,7 +324,7 @@ def _target_summary(df, target, problem_type, requested_subtype=None):
         warnings.append("Only {} labeled rows are available; validation estimates will be unstable.".format(len(observed)))
 
     if problem_type == "classification":
-        counts = observed.value_counts()
+        counts = _class_counts(observed)
         subtype = "binary" if unique == 2 else "multiclass"
         if requested_subtype and requested_subtype != subtype:
             raise ValueError(
@@ -897,6 +908,7 @@ def build_ml_guidance(df, report, target=None, problem_type=None, features=None)
         )
         visual["target_summary"]["inference_reason"] = inference_reason or "user-selected prediction task"
         visual.pop("numeric_scales")
+        warnings.extend(visual["skipped_features"])
         excluded = set(near_perfect) | set(visual["excluded_features"]) | set(visual["leakage_candidates"])
         scoring_features = [column for column in selected_features if column not in excluded]
         feature_df = feature_df[scoring_features]
@@ -953,7 +965,7 @@ def build_ml_guidance(df, report, target=None, problem_type=None, features=None)
         classification = resolved == "classification"
         recommendations = [_recommendation(
             "Class-frequency baseline" if classification else "Median target baseline",
-            "Use the training labels alone as a reference because no selected feature cleared the leakage and identifier checks.",
+            "Use the training labels alone as a reference because no usable predictor remains after checking labeled rows, identifiers and leakage.",
             "Review the excluded fields and add inputs available at prediction time.",
             None,
         )]
