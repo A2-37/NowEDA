@@ -38,7 +38,7 @@ class StatsPlugin(BasePlugin):
                 })
             elif is_textual(series):
                 top = series.value_counts()
-                if not top.empty:
+                if not top.empty and top.iloc[0] > 0:
                     col_stats["top_value"] = str(top.index[0])
                     col_stats["top_freq"] = int(top.iloc[0])
 

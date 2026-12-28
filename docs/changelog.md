@@ -7,6 +7,8 @@ All notable changes to NowEDA are documented here.
 ## Unreleased
 
 - Show intervals such as 90 minutes and 6 hours correctly, ignoring duplicate timestamps.
+- Score exact duplicate rates, exclude 0/1 indicators from continuous penalties and show consistent percentages.
+- Ignore unused categories, explain mixed target labels and skip predictors with no variation on labeled rows.
 - Explain malformed XML and reject JSON arrays in chunked reads. Empty JSON Lines files now yield no rows.
 - Reject CLI output aliases and require reopening a changed large-mode source.
 

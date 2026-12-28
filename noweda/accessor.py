@@ -1,4 +1,4 @@
-from noweda.dtypes import _is_likely_identifier, is_textual
+from noweda.dtypes import _is_likely_identifier, is_textual, indicator_stats
 import hashlib
 import pandas as pd
 from copy import deepcopy
@@ -201,7 +201,7 @@ class NowEDAAccessor:
         if format == "number":
             values = counts
         else:
-            values = (counts / len(self._df)).map(lambda rate: f"{rate:.1%}")
+            values = "N/A" if self._df.empty else (counts / len(self._df)).map(lambda rate: f"{rate:.1%}")
         table["Missing_Data"] = values
         return table
 
@@ -293,7 +293,7 @@ class NowEDAAccessor:
 
         if format == "percentage":
             # Convert to percentage of rows
-            df_out["Outliers"] = (df_out["Outliers"] / len(self._df) * 100).apply(lambda x: f"{x:.1f}%")
+            df_out["Outliers"] = "N/A" if self._df.empty else (df_out["Outliers"] / len(self._df)).map(lambda x: f"{x:.1%}")
 
         return df_out
 
@@ -461,7 +461,7 @@ class NowEDAAccessor:
                 mx     = s.get("max",  float("nan"))
                 skew   = s.get("skewness", float("nan"))
                 skew_str = f"{skew:>8.2f}"
-                if abs(skew) > 1:
+                if not indicator_stats(s) and abs(skew) > 1:
                     skew_str = f"{_YELLOW}{skew_str}{_RESET}"
                 print(f"  {str(col):<{col_w}} {count:>8,} {mean:>12.4g} {std:>12.4g} {mn:>10.4g} {q25:>10.4g} {med:>10.4g} {q75:>10.4g} {mx:>10.4g} {skew_str}")
 
@@ -495,8 +495,8 @@ class NowEDAAccessor:
                 else:
                     diversity_color = "N/A"
 
-                freq_pct = (freq / count * 100) if count > 0 else 0
-                print(f"  {str(col):<{col_w}} {count:>8,} {uniq:>8} {diversity_color:>10} {top:<28} {freq_pct:>7.1f}%")
+                freq_pct = f"{freq / count:.1%}" if count else "N/A"
+                print(f"  {str(col):<{col_w}} {count:>8,} {uniq:>8} {diversity_color:>10} {top:<28} {freq_pct:>8}")
 
         # ── Insights ──────────────────────────────────────────────────────────
         h2("Insights")
@@ -855,7 +855,9 @@ class NowEDAAccessor:
 
             skewness = col_stats["skewness"]
             print(f"\n{_BOLD}Distribution:{_RESET}")
-            if not isfinite(skewness):
+            if indicator_stats(col_stats):
+                print(f"  Indicator       : {col_stats['mean']:.1%} of observed values are 1")
+            elif not isfinite(skewness):
                 print("  Skewness        : Unavailable")
             elif abs(skewness) < 0.5:
                 print(f"  Skewness        : {skewness:.3f} (low asymmetry)")
@@ -871,18 +873,19 @@ class NowEDAAccessor:
         elif is_textual(col):
             print(f"\n{_BOLD}Categorical Statistics:{_RESET}")
             print(f"  Top Value       : {col_stats.get('top_value', 'N/A')}")
-            print(f"  Frequency       : {col_stats.get('top_freq', 'N/A')} ({col_stats.get('top_freq', 0) / len(col) * 100:.1f}%)")
+            print(f"  Frequency       : {col_stats.get('top_freq', 'N/A')} ({col_stats.get('top_freq', 0) / col_stats['count']:.1%} of observed values)")
 
             value_counts = col.value_counts()
+            value_counts = value_counts[value_counts > 0]
             if len(value_counts) <= 10:
                 print(f"\n{_BOLD}All Values:{_RESET}")
                 for val, count in value_counts.items():
-                    pct = count / len(col) * 100
+                    pct = count / col_stats["count"] * 100
                     print(f"  {str(val):<20} : {count:>5} ({pct:>5.1f}%)")
             else:
                 print(f"\n{_BOLD}Top 10 Values:{_RESET}")
                 for val, count in value_counts.head(10).items():
-                    pct = count / len(col) * 100
+                    pct = count / col_stats["count"] * 100
                     print(f"  {str(val):<20} : {count:>5} ({pct:>5.1f}%)")
                 print(f"  ... and {len(value_counts) - 10} more unique values")
 

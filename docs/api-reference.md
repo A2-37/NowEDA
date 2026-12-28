@@ -61,6 +61,10 @@ with closing(read_chunked_eda("customers.csv", concat=False)) as chunks:
 
 ## DataFrame methods
 
+Top-value frequencies in the overview and column profile use nonmissing
+values. Missing and outlier percentages use all rows. An empty table shows
+`N/A` when there is no denominator.
+
 Import NowEDA once to make these methods available on pandas DataFrames
 from any source, including frames already loaded in that session. If a method
 name is already registered, NowEDA preserves it and warns at import. Access
@@ -104,6 +108,10 @@ and `scope`. See [Visual ML Diagnostics](visual-diagnostics.md) for the
 complete result schema and guidance on reading the plots and diagnostic fits.
 
 #### `df.ml_eda()`
+
+Convert mixed class labels to one consistent type before requesting a
+classification chart or plan. Unused categories are ignored. Predictors
+must vary on rows with an observed target.
 
 With no objective, NowEDA suggests targets for review and summarizes
 unsupervised options. Choose `target` explicitly for supervised guidance.

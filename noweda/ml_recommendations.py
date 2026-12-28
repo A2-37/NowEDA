@@ -3,8 +3,7 @@
 The recommendation API lives in :mod:`noweda.ml_tasks`. This module retains the
 profile helper used by older code and regression tests.
 """
-
-from noweda.dtypes import is_textual
+from noweda.dtypes import indicator_stats, is_textual
 
 
 def _profile(df, stats, schema, scores, results, target=None):
@@ -40,7 +39,7 @@ def _profile(df, stats, schema, scores, results, target=None):
 
     skewed_count = sum(
         1 for column in numeric_columns
-        if column in stats and abs(stats[column].get("skewness", 0)) > 1
+        if column in stats and not indicator_stats(stats[column]) and abs(stats[column].get("skewness", 0)) > 1
     )
     has_high_correlation = any(
         first != second and abs(value) > 0.85
@@ -54,7 +53,7 @@ def _profile(df, stats, schema, scores, results, target=None):
     ]
 
     observed_numeric_cells = sum(
-        int(feature_df[column].notna().sum()) for column in numeric_columns
+        int(feature_df[column].notna().sum()) for column in outliers
     )
     total_outliers = sum(outliers.values()) if outliers else 0
     outlier_fraction = (

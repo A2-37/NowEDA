@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 
 from noweda.dtypes import is_textual
-from noweda.ml_tasks import _SUPERVISED_TYPES, _infer_supervised_type
+from noweda.ml_tasks import _SUPERVISED_TYPES, _class_counts, _infer_supervised_type
 
 
 class VizResult(dict):
@@ -300,6 +300,10 @@ def build_visual_diagnostics(
         ):
             raise ValueError("Regression requires a numeric, non-boolean target")
 
+        if problem_type == "classification":
+            counts = _class_counts(target_series.dropna())
+
+    skipped = []
     numeric = []
     categorical = []
     datetime = []
@@ -314,6 +318,14 @@ def build_visual_diagnostics(
         if column in pii_columns or _is_identifier(column, series, role):
             excluded.append(column)
             continue
+        if target_series is not None:
+            paired = series[target_series.notna()].dropna()
+            if pd.api.types.is_numeric_dtype(paired.dtype):
+                paired = paired[np.isfinite(paired.to_numpy(dtype=float))]
+            if paired.nunique() < 2:
+                excluded.append(column)
+                skipped.append(f"Skipped {column!r}: fewer than two distinct usable values on labeled rows.")
+                continue
         if role == "datetime" or pd.api.types.is_datetime64_any_dtype(series.dtype):
             datetime.append(column)
             continue
@@ -359,8 +371,6 @@ def build_visual_diagnostics(
             "inference_reason": target_reason,
         }
         if problem_type == "classification":
-            counts = target_observed.value_counts(dropna=True)
-            counts = counts[counts > 0]
             target_summary["class_counts"] = {
                 _label(label): int(count) for label, count in counts.items()
             }
@@ -473,6 +483,7 @@ def build_visual_diagnostics(
         "categorical_features": ranked_categorical,
         "datetime_features": datetime,
         "excluded_features": excluded,
+        "skipped_features": skipped,
         "leakage_candidates": leakage_candidates,
         "feature_shapes": shapes,
         "supported_features": supported_features,
@@ -1309,6 +1320,8 @@ def _render_panels(df, report, target, max_plots, problem_type, matplotlib, plt)
         "figures": figures,
         "scope": {"rows": int(len(df)), "sample_based": False},
     })
+    for message in diagnostics["skipped_features"]:
+        print(message)
     if not figures:
         print("No visualizations could be generated for this dataset.")
     if split is not None and diagnostics["diagnostic_models"]:
