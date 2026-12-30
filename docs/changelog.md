@@ -13,6 +13,7 @@ All notable changes to NowEDA are documented here.
 - Skip K-Means preview candidates when the silhouette sample has an invalid number of distinct cluster labels.
 - Preserve exact integer minima and maxima in statistics and reports, even above 2⁵³.
 - Group repository health advisories into one issue per dependency and refresh it when findings change.
+- Describe the strongest association as measured, since a small plot budget can leave its chart out.
 - Label new issues and backfill labels on open repository health issues while respecting manual removals.
 - Refresh beginner issue labels when maintainers finish triage or linked pull requests open and close.
 - Keep hidden availability labels off when a maintainer sends an issue back to triage during a linked PR.
