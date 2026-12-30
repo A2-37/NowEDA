@@ -16,11 +16,13 @@ Read the [Code of Conduct](CODE_OF_CONDUCT.md), then use the
 [Quick Start](https://nowdatalab.github.io/NowEDA/quickstart/) to try the
 package. Open a focused PR against `main` and complete the PR template.
 
-Until your first PR merges, the daily Repository Health workflow welcomes you
-once on your earliest open PR targeting `main`, including drafts. If you close
-that PR without merging it, a new PR can receive its own welcome. The comment
-links to this guide, the Code of Conduct, the PR checklist, and the Quick Start.
-Reply with a short introduction if you’d like.
+When GitHub requests CI, the welcome bot checks your earliest open PR against
+`main`, including drafts. Until your first merge, it posts once on that PR.
+Closing it without merging lets a replacement PR receive its own welcome.
+The daily Repository Health check catches missed welcomes.
+
+The comment links to this guide, the Code of Conduct, the PR checklist, and the
+Quick Start. Reply with a short introduction if you’d like.
 
 ## Before requesting review
 
@@ -182,6 +184,10 @@ CLI, notebook, and tutorial checks against the built wheel. Browser binaries
 download on first use. On Linux, run `python -m playwright install --with-deps`
 if system libraries are missing. Failed browser checks retain screenshots and
 traces under `build/browser-check-results/`.
+
+CI starts automatically for most fork contributions. GitHub may ask a maintainer
+to approve the run when someone is new to both GitHub and NowEDA. You can
+leave the PR open while you wait.
 
 Two required checks protect `main`.
 
