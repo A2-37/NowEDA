@@ -6,6 +6,7 @@ All notable changes to NowEDA are documented here.
 
 ## Unreleased
 
+- Skip K-Means preview candidates when the silhouette sample has an invalid number of distinct cluster labels.
 - Group repository health advisories into one issue per dependency and refresh it when findings change.
 - Label new issues and backfill labels on open repository health issues while respecting manual removals.
 - Refresh beginner issue labels when maintainers finish triage or linked pull requests open and close.
