@@ -83,16 +83,28 @@ reviews and merges each update.
 
 ## Automatic labels
 
-New issues get `needs-triage`. The bug report form adds `bug`, and its
-area dropdown can add a label such as `area: io` or `area: charts`.
-The [Label issues and pull requests workflow](.github/workflows/label-issues-and-pull-requests.yml)
-checks open PRs twice an hour against [the changed-file rules](.github/pr-labels.json).
-It also labels open repository health issues during that refresh. Dependency
-advisories get `dependencies` and `security`, docs failures get
-`documentation`, and other health failures get `ci`.
-If a person removes a label from an issue or PR, the bot leaves that label off
-future automatic updates for that item. Maintainers can run **Actions → Label
-issues and pull requests → Run workflow** on `main` for an immediate refresh.
+Looking for a first contribution? Start with the
+[open beginner issues](https://github.com/NowDataLab/NowEDA/issues?q=is%3Aopen+is%3Aissue+label%3A%22good+first+issue%22).
+Check for an assignee or an existing PR before you start.
+
+- New reports get `needs-triage` while a maintainer reviews them. Marking
+  one `good first issue` clears triage and adds `help wanted`.
+- Link your PR with `Fixes #123` or the Development sidebar. While a linked
+  NowEDA PR is open, even as a draft, the bot hides both availability labels.
+  A mention such as `Related to #123` leaves the issue available.
+- If the last linked PR closes without a merge and the issue stays open,
+  the bot restores the labels it hid. Labels a person removed stay off until
+  someone adds them back. Other labels stay in place.
+
+The [label workflow](.github/workflows/label-issues-and-pull-requests.yml)
+responds to issue and PR activity. It also checks open items twice an hour
+to catch missed events and links added later. Maintainers can refresh them
+anytime from **Actions → Label issues and pull requests → Run workflow** on `main`.
+
+Bug reports get an area from the form, such as `area: charts`. PRs use
+[changed-file rules](.github/pr-labels.json). Repository health advisories
+get `dependencies` and `security`, docs failures get `documentation`, and
+other health failures get `ci`.
 
 ## Example PR description
 
