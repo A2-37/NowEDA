@@ -238,8 +238,17 @@ test HTML and JSON exports. It audits the same release on Python 3.11 and
 3.8 and groups the advisory matches from both installs by dependency.
 Each night at 07:23 UTC it also builds `main`, tests the wheel on
 Linux, Windows, and macOS, and checks the installed quick starts and tutorial
-on Python 3.9, 3.10, and 3.12. A macOS failure gets its own issue when GitHub
-makes job details available.
+on Python 3.9, 3.10, and 3.12. Python 3.10 also checks pandas 1.5 with NumPy
+1.x. Python 3.12 reads real HDF5 and SPSS fixtures and measures a large-mode
+report on one million synthetic rows. The job summary shows elapsed time
+and peak memory growth. The check flags runs over 45 seconds or 256 MiB
+of additional peak memory. These measurements run outside PR checks.
+A macOS failure gets its own issue when GitHub makes job details available.
+
+To repeat the large-file check on Linux or macOS, run
+`python -m scripts.check_large_data` from the repo root. To run all optional
+reader tests locally, install `python -m pip install -e ".[test,hdf,spss]"`
+and run `python -m pytest tests/test_optional_readers.py -q`.
 
 Manual documentation and package runs validate any selected branch.
 Only `main` can deploy the docs or publish a package. When PyPI already
