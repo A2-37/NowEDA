@@ -15,6 +15,7 @@ All notable changes to NowEDA are documented here.
 - Group repository health advisories into one issue per dependency and refresh it when findings change.
 - Label new issues and backfill labels on open repository health issues while respecting manual removals.
 - Refresh beginner issue labels when maintainers finish triage or linked pull requests open and close.
+- Wrap long class names in the target distribution when shortening would make two of them look the same.
 - Keep hidden availability labels off when a maintainer sends an issue back to triage during a linked PR.
 - Pin PyPI README images and downloads to the release commit so they survive later asset cleanups.
 - Require fontTools 4.60.2 and scikit-learn 1.5 or later on Python 3.9 and later to pick up upstream security fixes.
