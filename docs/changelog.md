@@ -11,6 +11,7 @@ All notable changes to NowEDA are documented here.
 - Base supervised model rankings and predictor preparation on labeled rows while reporting full target coverage.
 - Check regression coverage on bug fixes, run documentation examples, and verify both package formats before publishing.
 - Skip K-Means preview candidates when the silhouette sample has an invalid number of distinct cluster labels.
+- Preserve exact integer minima and maxima in statistics and reports, even above 2⁵³.
 - Group repository health advisories into one issue per dependency and refresh it when findings change.
 - Label new issues and backfill labels on open repository health issues while respecting manual removals.
 - Refresh beginner issue labels when maintainers finish triage or linked pull requests open and close.
