@@ -10,6 +10,7 @@ from __future__ import annotations
 import math
 import inspect
 import re
+import textwrap
 from itertools import combinations
 from typing import Any, Iterable, Optional
 
@@ -48,6 +49,16 @@ def _column_position(df: pd.DataFrame, column: Any) -> int:
 
 def _label(value: Any) -> str:
     return str(value)
+
+
+def _class_labels(values: Iterable, width: int = 24) -> list:
+    """Shorten class names, but wrap the ones that would look the same."""
+    names = [_label(value) for value in values]
+    short = [name[:width] for name in names]
+    return [
+        "\n".join(textwrap.wrap(name, width)) if short.count(cut) > 1 else cut
+        for name, cut in zip(names, short)
+    ]
 
 
 def _name_tokens(value: Any) -> set:
@@ -955,7 +966,7 @@ def _render_panels(df, report, target, max_plots, problem_type, matplotlib, plt)
             counts = counts[counts > 0]
             bars = ax.bar(range(len(counts)), counts.values, color="#4C72B0")
             ax.set_xticks(range(len(counts)))
-            ax.set_xticklabels([_label(value)[:24] for value in counts.index], rotation=30, ha="right")
+            ax.set_xticklabels(_class_labels(counts.index), rotation=30, ha="right")
             ax.set_ylabel("Rows")
             ax.set_title("Target Class Distribution: {}".format(_label(target)))
             for bar, value in zip(bars, counts.values):
