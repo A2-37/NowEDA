@@ -6,6 +6,13 @@ All notable changes to NowEDA are documented here.
 
 ## Unreleased
 
+- Keep fractional percentages in the missing-value bars of HTML reports.
+
+---
+
+## [0.3.9]
+
+- Flag infinite values in column reviews and insights without treating them as missing.
 - Show True and False counts and observed-value percentages when profiling boolean columns.
 - Keep numeric column names such as years out of the data rows when reading delimited files in large mode.
 - Base supervised model rankings and predictor preparation on labeled rows while reporting full target coverage.
@@ -18,7 +25,6 @@ All notable changes to NowEDA are documented here.
 - Keep hidden availability labels off when a maintainer sends an issue back to triage during a linked PR.
 - Pin PyPI README images and downloads to the release commit so they survive later asset cleanups.
 - Require fontTools 4.60.2 and scikit-learn 1.5 or later on Python 3.9 and later to pick up upstream security fixes.
-- Keep fractional percentages in the missing-value bars of HTML reports.
 - Welcome contributors once on each open PR, including drafts, until their first merge. Retry missed welcomes daily.
 - Use one downloadable CSV across the README quick start and link the changelog in PyPI package metadata.
 
