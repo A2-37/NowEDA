@@ -6,8 +6,6 @@ All notable changes to NowEDA are documented here.
 
 ## Unreleased
 
-- Wrap long class names in the target distribution when shortening would make two of them look the same.
-
 ---
 
 ## [0.3.9]
