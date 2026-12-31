@@ -6,8 +6,6 @@ All notable changes to NowEDA are documented here.
 
 ## Unreleased
 
-- Label unavailable heatmap values N/A in a color that stays readable on the chart background.
-
 ---
 
 ## [0.3.9]
