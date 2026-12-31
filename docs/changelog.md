@@ -6,8 +6,6 @@ All notable changes to NowEDA are documented here.
 
 ## Unreleased
 
-- Keep fractional percentages in the missing-value bars of HTML reports.
-
 ---
 
 ## [0.3.9]
