@@ -386,6 +386,32 @@ def test_target_distribution_keeps_long_class_names_apart():
     assert view["target_summary"]["class_counts"] == counts
 
 
+def test_target_distribution_distinguishes_whitespace_at_a_line_break():
+    prefix = "customer_segment_version"
+    counts = {prefix + "2": 3, prefix + " 2": 2, prefix + "  2": 1, "free": 1}
+    target = [name for name, count in counts.items() for _ in range(count)]
+    view = pd.DataFrame({"x": range(len(target)), "y": target}).viz_eda(target="y", max_plots=1)
+    axis = view["figures"][0].axes[0]
+    labels = [tick.get_text() for tick in axis.get_xticklabels()]
+    bars = {label: bar.get_height() for label, bar in zip(labels, axis.patches)}
+    assert bars == {
+        prefix + "\n2": 3,
+        prefix + "\n[space]2": 2,
+        prefix + "\n[space][space]2": 1,
+        "free": 1,
+    }
+    assert view["target_summary"]["class_counts"] == counts
+
+
+def test_target_distribution_handles_a_literal_space_marker():
+    prefix = "customer_segment_version"
+    target = [prefix + "2", prefix + " 2", prefix + "[space]2", prefix + "[space]2 (2)", "free"] * 2
+    view = pd.DataFrame({"x": range(len(target)), "y": target}).viz_eda(target="y", max_plots=1)
+    labels = [tick.get_text() for tick in view["figures"][0].axes[0].get_xticklabels()]
+    assert len(set(labels)) == 5
+    assert "free" in labels
+
+
 def test_vizall_ignores_unused_target_categories_for_imbalance():
     labels = pd.Categorical(["a", "b"] * 40, categories=["a", "b", "unused"])
     frame = pd.DataFrame({"feature": np.arange(80), "target": labels})

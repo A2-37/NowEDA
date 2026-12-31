@@ -11,6 +11,7 @@ import math
 import inspect
 import re
 import textwrap
+from collections import Counter
 from itertools import combinations
 from typing import Any, Iterable, Optional
 
@@ -55,10 +56,27 @@ def _class_labels(values: Iterable, width: int = 24) -> list:
     """Shorten class names, but wrap the ones that would look the same."""
     names = [_label(value) for value in values]
     short = [name[:width] for name in names]
-    return [
-        "\n".join(textwrap.wrap(name, width)) if short.count(cut) > 1 else cut
+    prefixes = Counter(short)
+    labels = [
+        "\n".join(textwrap.wrap(name, width)) if prefixes[cut] > 1 else cut
         for name, cut in zip(names, short)
     ]
+    # Wrapping can erase the only difference between two names at a line break.
+    counts = Counter(labels)
+    for i, label in enumerate(labels):
+        if counts[label] > 1:
+            visible = repr(names[i])[1:-1].replace(" ", "[space]")
+            labels[i] = "\n".join(textwrap.wrap(visible, width))
+    # A literal "[space]" or distinct values with the same string can still collide.
+    counts = Counter(labels)
+    for i, label in enumerate(labels):
+        if counts[label] > 1:
+            suffix = i + 1
+            while f"{label} ({suffix})" in counts:
+                suffix += 1
+            labels[i] = f"{label} ({suffix})"
+            counts[labels[i]] = 1
+    return labels
 
 
 def _name_tokens(value: Any) -> set:
